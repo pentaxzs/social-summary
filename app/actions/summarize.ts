@@ -47,7 +47,7 @@ function createModel(provider: Provider, apiKey: string) {
 }
 
 /** 한 번의 JSON 호출로 함께 만드는 한국어 플랫폼들. Reddit 은 여기 끼지 않는다 */
-type JsonPlatform = Exclude<TextPlatform, 'reddit'>;
+type JsonPlatform = Exclude<TextPlatform, 'reddit' | 'remember'>;
 
 const PLATFORM_INSTRUCTIONS: Record<JsonPlatform, string> = {
   twitter: `- twitter: 200자 이상 ${PLATFORM_LIMITS.twitter}자 이하. 핵심만 담은 간결하고 임팩트 있는 문장.`,
@@ -216,6 +216,134 @@ const REDDIT_REGENERATE_INSTRUCTIONS: Record<RegenerateMode, string> = {
   ...Object.fromEntries(TONES.map((t) => [t.key, t.english])),
 } as Record<RegenerateMode, string>;
 
+/**
+ * 리멤버는 직장인이 모인 곳이고, 독자는 PM 이나 디자이너만이 아니다.
+ *
+ * 그래서 요약이 아니라 재편집이다. 원문에서 쓸 만한 것을 골라 "내 일과
+ * 무슨 상관인가"에 답하는 글로 다시 쓴다. 한국어 장문이라 다른 카드들과
+ * 같은 JSON 호출에 섞지 않고 따로 부른다.
+ *
+ * 글쓴이는 오래 프로덕트를 만들어온 사람이지만, 그렇다고 겪지 않은 일을
+ * 지어내게 두면 안 된다. 원문에 있는 경험만 그 사람 목소리로 옮긴다.
+ */
+const REMEMBER_PROMPT = (title: string, content: string, url: string, extra?: string) => `
+당신은 메이커스노트를 쓰는 사람이다. 오래 프로덕트를 만들고 조직을 이끌어왔고,
+이제 그 경험을 리멤버의 직장인 독자에게 풀어 쓴다.
+
+아래 원문을 리멤버 게시글로 다시 쓴다. 요약이 아니라 재편집이다.
+
+원문 제목: ${title}
+원문 주소: ${url}
+
+원문:
+${content}
+
+[무엇을 중심에 둘 것인가]
+- 전문 지식을 전달하는 글이 아니라, 독자의 일과 삶에 이 이야기가 무슨 의미인지 말하는 글이다
+- PM·디자이너의 이야기를 다른 직군의 직장인도 자기 일로 읽을 수 있게 넓힌다
+- 정보 자체보다 그 정보를 글쓴이가 어떻게 해석했는지를 앞세운다
+- 공감으로 열고 인사이트로 닫는다
+- 한 편에 핵심 메시지는 하나만 담는다. 여러 개를 욱여넣지 마라
+
+[제목]
+독자가 이 글을 읽어야 할 이유가 제목에서 보여야 한다. 주제를 설명하지 말고
+호기심이나 공감을 건드려라. 아래 유형 중에서 고르되, 역설형·경험형·미래 변화형을
+우선한다.
+- 역설형   예) AI 덕분에 일이 쉬워졌는데, 왜 우리는 더 바빠졌을까?
+- 질문형   예) AI 시대에도 기획자는 필요할까요?
+- 경험형   예) 20년간 프로덕트를 만들며 깨달은 한 가지
+- 리스트형 예) AI 시대에 더 중요해지는 PM의 역량 5가지
+- 통념 반전형 예) 일을 잘하는 사람은 답부터 찾지 않는다
+- 미래 변화형 예) 앱은 남아도, 고객이 들어오는 입구는 바뀐다
+자극적이거나 부정적인 제목은 쓰지 않는다. 제목과 본문의 메시지가 어긋나면 안 된다.
+뉴스레터 호수 표기는 제목에서 뺀다.
+
+[본문 흐름]
+① 훅 — 첫 두세 문장 안에 붙잡는다. 직장인이 바로 아는 상황, 상식과 어긋나는 관점,
+   흥미로운 질문이나 사례, 최근 업무에서 발견한 변화 중 하나로 연다.
+   시대가 변하고 있다는 식의 배경 설명으로 시작하지 마라.
+② 공감 — 독자가 자기 경험을 떠올릴 만한 구체적인 상황이나 고민을 놓는다.
+   글쓴이 이야기에서 출발하더라도 독자 자신의 이야기로 이어지게 한다.
+③ 경험과 관찰 — 원문에 담긴, 실제로 겪거나 본 것을 전한다. 누구나 할 수 있는
+   일반론이 아니라 오래 만들어온 사람이기에 할 수 있는 이야기여야 한다.
+④ 인사이트 — 그래서 무엇이 달라지고 있는지, 왜 그런지, 앞으로 무엇이 중요해지는지,
+   무엇을 준비해야 하는지. 필요하면 3~5개 항목으로 묶되 매번 목록으로 쓰지는 마라.
+⑤ 여운 — 글 전체를 관통하는 한 문장으로 닫는다. 독자가 자기 일하는 방식을
+   돌아보게 한다. 자연스러우면 질문으로 열어두되, 형식적인 질문이나 좋아요 요청은 쓰지 않는다.
+
+모든 글을 같은 구조로 찍어내지 마라. 원문에 맞는 흐름을 고른다.
+
+[문체]
+- 경험 많은 실무자가 자기 고민과 발견을 나누는 말투. 가르치지 말고 같이 고민한다
+- 전문적이되 어렵지 않게. 다른 직군이 모를 용어는 풀어 쓴다
+- 추상적인 조언 대신 구체적인 경험과 사례
+- 단정하지 말고 맥락을 충분히 깔고 주장한다
+- 자연스러운 존댓말. 수식어와 이모지는 아낀다
+- AI 가 쓴 티가 나는 정형화된 문장과 반복되는 표현을 피한다
+
+[분량]
+- 게시글 본문은 공백 포함 800~1,500자. 내용에 따라 유연하게
+- 첫 문단만 읽어도 무슨 글이고 왜 읽어야 하는지 알게 한다
+- 한 문단은 1~3문장. 문단 사이를 비워 모바일에서 훑어지게 한다
+- 반복과 군더더기 배경 설명은 지운다
+
+[읽히게 만드는 것들 — 주제에 맞는 것만 골라 쓴다]
+자기 관련성 · 공감 · 호기심 · 의외성 · 실용성 · 전문성 · 미래 변화 · 기억에 남는 문장
+제목은 읽고 싶게, 도입부는 계속 읽게, 본문은 공감하게, 마지막 문장은 기억에 남게.
+
+[하지 말 것]
+- 원문의 핵심 주장과 의도를 바꾸지 않는다
+- 원문에 없는 경험이나 사례를 지어내지 않는다. 겪은 일처럼 쓰는 건 더더욱 안 된다
+- 클릭을 끌려고 과장하거나 비틀지 않는다
+- 원문의 깊이를 깎아내지 않는다. 쉽게 쓰는 것과 얕게 쓰는 것은 다르다
+- 글쓴이 고유의 생각과 표현은 최대한 살린다
+- 회사 비공개 정보나 내부 업무 내용이 드러나지 않게 한다
+
+[원문 링크]
+게시글만 읽어도 값이 있어야 한다. 원문을 읽어야만 핵심을 알 수 있게 쓰지 마라.
+원문 링크는 본문 맨 아래에 한 줄로 자연스럽게 놓는다.${extra ? `
+
+[이번에는]
+${extra}` : ''}
+
+[출력 형식]
+아래 순서와 머리글 그대로, 다른 말 없이 한국어로 답한다.
+제목 후보와 게시글 본문이 그대로 올라가는 부분이고, 경계선 아래는 올리기 전에
+읽어보는 메모다.
+
+제목 후보
+1. <유형> — <제목>
+2. <유형> — <제목>
+3. <유형> — <제목>
+4. <유형> — <제목>
+5. <유형> — <제목>
+추천: <번호>번 — <왜 이것인지 한 줄>
+
+게시글
+<수정 없이 바로 올릴 수 있는 완성된 본문. 맨 아래 줄에 원문 링크>
+
+--- 여기부터는 올리기 전 확인용입니다. 글에는 넣지 마세요 ---
+
+핵심 메시지
+<원문이 하려던 말 한 줄>
+
+공감 포인트
+<리멤버 독자가 자기 일로 읽을 지점 두세 줄>
+
+바뀐 것
+<원문에서 무엇을 살리고, 줄이고, 뺐는지와 그 이유. 두세 줄>
+
+적용한 장치
+<읽히게 만들려고 쓴 요소. 자기 관련성·의외성처럼 이름을 대고 어디에 썼는지 한 줄씩>
+`.trim();
+
+/** 리멤버는 한국어라 다시 만들기 지시도 기존 한국어 지시를 그대로 쓴다 */
+const REMEMBER_REGENERATE_INSTRUCTIONS: Record<RegenerateMode, string> = {
+  regenerate: '같은 원문을 다른 각도에서 새로 써라. 훅도 구조도 문장도 앞 결과와 겹치지 않게.',
+  shorter: '게시글 본문을 800자 안쪽으로 줄여라. 문장을 압축하지 말고 덜 중요한 대목을 덜어낸다.',
+  ...Object.fromEntries(TONES.map((t) => [t.key, t.instruction])),
+} as Record<RegenerateMode, string>;
+
 const INSTAGRAM_PROMPT = (title: string, content: string, slideCount: number) => `
 당신은 인스타그램 카드뉴스 전문 콘텐츠 기획자입니다.
 아래 기사를 인스타그램 캐러셀 카드뉴스로 변환하세요. 모든 출력은 한국어로 작성합니다.
@@ -370,9 +498,11 @@ export async function summarizeUrl(
     const includeInstagram = selectedPlatforms.includes('instagram');
     const includeInstagramPhoto = selectedPlatforms.includes('instagramPhoto');
     const includeReddit = selectedPlatforms.includes('reddit');
+    const includeRemember = selectedPlatforms.includes('remember');
 
     // 선택된 플랫폼만 병렬 호출
-    const [textResult, instaResult, instaPhotoTextResult, redditResult] = await Promise.allSettled([
+    const [textResult, instaResult, instaPhotoTextResult, redditResult, rememberResult] =
+      await Promise.allSettled([
       textPlatforms.length > 0
         ? generateText({ model, prompt: SUMMARY_PROMPT(title, content, textPlatforms) })
         : Promise.resolve(null),
@@ -384,6 +514,9 @@ export async function summarizeUrl(
         : Promise.resolve(null),
       includeReddit
         ? generateText({ model, prompt: REDDIT_PROMPT(title, content, url) })
+        : Promise.resolve(null),
+      includeRemember
+        ? generateText({ model, prompt: REMEMBER_PROMPT(title, content, url) })
         : Promise.resolve(null),
     ]);
 
@@ -430,6 +563,19 @@ export async function summarizeUrl(
       } else if (redditResult.value) {
         const text = redditResult.value.text.trim();
         if (text) summaries.reddit = text;
+      }
+    }
+
+    // 리멤버 — 구조가 있는 한국어 출력이라 자르거나 링크를 덧붙이지 않는다.
+    // 원문 링크는 프롬프트가 본문 안에 넣는다
+    if (includeRemember) {
+      if (rememberResult.status === 'rejected') {
+        if (textPlatforms.length === 0 && !includeInstagram && !includeInstagramPhoto && !includeReddit) {
+          throw rememberResult.reason;
+        }
+      } else if (rememberResult.value) {
+        const text = rememberResult.value.text.trim();
+        if (text) summaries.remember = text;
       }
     }
 
@@ -548,6 +694,18 @@ export async function regenerateSummary(
       const result = await generateText({
         model,
         prompt: REDDIT_PROMPT(source.title, source.content, url, extra),
+      });
+      const text = result.text.trim();
+      if (!text) return { error: 'AI가 빈 응답을 반환했습니다. 다시 시도해주세요.' };
+      return { text };
+    }
+
+    if (platform === 'remember') {
+      const extra = REMEMBER_REGENERATE_INSTRUCTIONS[mode];
+      if (!extra) return { error: '알 수 없는 요청입니다.' };
+      const result = await generateText({
+        model,
+        prompt: REMEMBER_PROMPT(source.title, source.content, url, extra),
       });
       const text = result.text.trim();
       if (!text) return { error: 'AI가 빈 응답을 반환했습니다. 다시 시도해주세요.' };

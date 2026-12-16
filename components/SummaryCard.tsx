@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   PLATFORM_LIMITS,
   PLATFORM_META,
+  SHOWS_CHAR_LIMIT,
   TONES,
   PlatformSummaries,
   RegenerateMode,
@@ -36,9 +37,7 @@ export function SummaryCard({
   const meta = PLATFORM_META[platform];
   const limit = PLATFORM_LIMITS[platform];
   const count = text.length;
-  // Reddit 은 길이를 단어로 센다. 본문 word count 는 결과 안에 적혀 나오므로
-  // 여기서 글자 수 상한을 들이대면 지켜야 할 기준인 양 보인다
-  const showsLimit = platform !== 'reddit';
+  const showsLimit = SHOWS_CHAR_LIMIT(platform);
   const over = showsLimit && count > limit;
 
   useEffect(() => {

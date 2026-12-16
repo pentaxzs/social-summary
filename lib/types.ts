@@ -79,6 +79,8 @@ export interface PlatformSummaries {
   geekNews: string;
   /** 유일한 영문 플랫폼. 다른 카드와 규칙이 전혀 다르다 */
   reddit: string;
+  /** 직장인 대상 장문. 공감으로 열고 인사이트로 닫는다 */
+  remember: string;
 }
 
 export type TextPlatform = keyof PlatformSummaries;
@@ -153,7 +155,9 @@ export interface SummarizeError {
   error: string;
 }
 
-export const ALL_PLATFORMS: Platform[] = ['twitter', 'thread', 'linkedin', 'geekNews', 'instagram', 'instagramPhoto', 'reddit'];
+export const ALL_PLATFORMS: Platform[] = [
+  'twitter', 'thread', 'linkedin', 'geekNews', 'instagram', 'instagramPhoto', 'reddit', 'remember',
+];
 
 /**
  * 텍스트 카드로 그려지는 플랫폼. ALL_PLATFORMS 에서 끌어낸다.
@@ -164,6 +168,14 @@ export const TEXT_PLATFORMS: TextPlatform[] = ALL_PLATFORMS.filter(
   (p): p is TextPlatform => p !== 'instagram' && p !== 'instagramPhoto',
 );
 
+/**
+ * 글자 수 상한을 화면에 보여줄 플랫폼.
+ * Reddit·리멤버는 결과물 안에 제목 후보와 확인용 메모가 함께 담겨서,
+ * 전체 글자 수를 상한과 나란히 두면 지켜야 할 기준처럼 보인다.
+ */
+export const SHOWS_CHAR_LIMIT = (p: TextPlatform): boolean =>
+  p !== 'reddit' && p !== 'remember';
+
 export const PLATFORM_LABELS_ALL: Record<Platform, string> = {
   twitter: '𝕏 Twitter',
   thread: '🧵 Thread',
@@ -172,6 +184,7 @@ export const PLATFORM_LABELS_ALL: Record<Platform, string> = {
   instagram: '📸 Instagram',
   instagramPhoto: '🖼️ Instagram w/photo',
   reddit: '👽 Reddit',
+  remember: '💼 리멤버',
 };
 
 export type SummarizeResponse = SummarizeResult | SummarizeError;
@@ -192,6 +205,9 @@ export const PLATFORM_LIMITS: Record<keyof PlatformSummaries, number> = {
   // 게다가 제목 후보·주의사항까지 함께 나오므로, 이 값은 자르기 위한
   // 기준이 아니라 터무니없이 길 때만 걸리는 상한이다
   reddit: 9000,
+  // 게시글 본문은 800~1,500자지만 제목 후보와 확인용 메모가 함께 나온다.
+  // 자르기 위한 기준이 아니라 터무니없이 길 때만 걸리는 상한이다
+  remember: 7000,
 } as const;
 
 export const PLATFORM_LABELS: Record<keyof PlatformSummaries, string> = {
@@ -200,6 +216,7 @@ export const PLATFORM_LABELS: Record<keyof PlatformSummaries, string> = {
   linkedin: '💼 LinkedIn',
   geekNews: '🤓 Geek News',
   reddit: '👽 Reddit',
+  remember: '💼 리멤버',
 };
 
 export const PLATFORM_META: Record<Platform, PlatformMeta> = {
@@ -210,4 +227,5 @@ export const PLATFORM_META: Record<Platform, PlatformMeta> = {
   instagram:      { no: '05', label: 'Instagram',  color: '#6e1b33' },
   instagramPhoto: { no: '06', label: '사진 카드',   color: '#6e1b33' },
   reddit:         { no: '07', label: 'Reddit',     color: '#9c3416' },
+  remember:       { no: '08', label: '리멤버',      color: '#1f5e4a' },
 };

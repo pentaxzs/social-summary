@@ -26,6 +26,20 @@ import {
   DEFAULT_CARD_COUNT,
 } from '@/lib/types';
 
+/**
+ * 격자 끝을 막는 빈 칸의 표시 규칙.
+ * 플랫폼이 늘 때마다 손으로 고치다 한 번 어긋나서 계산으로 바꿨다.
+ */
+const GRID_FILLERS: string[] = (() => {
+  const n = ALL_PLATFORMS.length;
+  const mobile = (2 - (n % 2)) % 2;
+  const desktop = (3 - (n % 3)) % 3;
+  return Array.from({ length: Math.max(mobile, desktop) }, (_, i) => {
+    if (i < mobile && i < desktop) return 'block';
+    return i < desktop ? 'hidden sm:block' : 'block sm:hidden';
+  });
+})();
+
 const LS_PROVIDER = 'ss_provider';
 const LS_API_KEY = 'ss_api_key';
 const LS_HISTORY = 'ss_history';
@@ -458,9 +472,11 @@ export default function Home() {
               </button>
             );
           })}
-          {/* 마지막 줄 끝을 막는 빈 칸. 7개라 2열에서는 하나, 3열에서는 둘이 빈다 */}
-          <span aria-hidden className="border-r border-b border-[var(--hair)]" />
-          <span aria-hidden className="hidden sm:block border-r border-b border-[var(--hair)]" />
+          {/* 마지막 줄 끝을 막는 빈 칸. 열 수가 2열과 3열로 달라 각각 몇 칸이
+              남는지 계산해 두고, 필요한 쪽에서만 보이게 한다 */}
+          {GRID_FILLERS.map((cls, i) => (
+            <span key={i} aria-hidden className={`${cls} border-r border-b border-[var(--hair)]`} />
+          ))}
         </div>
 
         {/* Instagram w/photo 추가 키 */}
