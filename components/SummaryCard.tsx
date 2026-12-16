@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   PLATFORM_LIMITS,
   PLATFORM_META,
@@ -9,6 +9,7 @@ import {
   PlatformSummaries,
   RegenerateMode,
 } from '@/lib/types';
+import { parseStructured } from '@/lib/structured-summary';
 
 interface SummaryCardProps {
   platform: keyof PlatformSummaries;
@@ -30,7 +31,7 @@ export function SummaryCard({
   onRegenerate,
   onUndo,
 }: SummaryCardProps) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'post' | 'title' | null>(null);
   const [toneOpen, setToneOpen] = useState(false);
   const toneRef = useRef<HTMLDivElement>(null);
 
@@ -56,11 +57,15 @@ export function SummaryCard({
     };
   }, [toneOpen]);
 
-  async function handleCopy() {
+  // 구조가 있는 결과물은 통째로 복사하면 붙여넣을 수 없다.
+  // 올리는 데 쓰는 두 조각을 따로 떼어 둔다
+  const parts = useMemo(() => parseStructured(platform, text), [platform, text]);
+
+  async function copy(value: string, which: 'post' | 'title') {
     try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(value);
+      setCopied(which);
+      setTimeout(() => setCopied(null), 2000);
     } catch {
       /* 클립보드 권한이 없으면 조용히 넘어간다 */
     }
@@ -113,11 +118,17 @@ export function SummaryCard({
           {/* 가장 많이 쓰는 동작. 나머지 액션과 같은 무게로 두면 묻힌다 */}
           <button
             type="button"
-            onClick={handleCopy}
+            onClick={() => copy(parts.post ?? text, 'post')}
             className="border-2 border-[var(--ink)] bg-[var(--ink)] text-[var(--card)] px-4 py-2 text-[11px] font-bold uppercase tracking-[0.18em] hover:bg-transparent hover:text-[var(--ink)] active:scale-[0.98] transition-all min-w-[96px]"
           >
-            {copied ? '✓ 복사됨' : '복사'}
+            {copied === 'post' ? '✓ 복사됨' : parts.post ? '본문 복사' : '복사'}
           </button>
+
+          {parts.title && (
+            <button type="button" onClick={() => copy(parts.title!, 'title')} className={actionClass}>
+              {copied === 'title' ? '✓ 제목 복사됨' : '제목 복사'}
+            </button>
+          )}
 
           <button type="button" onClick={() => fire('regenerate')} disabled={busy} className={actionClass}>
             {busy ? '만드는 중…' : '다시 생성'}
