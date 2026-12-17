@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { InstagramPhotoPost, InstagramPhotoSlide } from '@/lib/types';
+import { InstagramPhotoPost, InstagramPhotoSlide , PLATFORM_META } from '@/lib/types';
 import { waitForPhotoFonts } from '@/lib/fonts';
 import { CARD_ACCENTS, DEFAULT_ACCENT, readStoredAccent, storeAccent } from '@/lib/card-theme';
 import { useHydrated } from '@/lib/use-hydrated';
@@ -130,6 +130,7 @@ export function InstagramPhotoCard({
   post, onImageChange, onRegenerateImage, isRegenerating, imageError,
   onRegenerate, regenerating = false, regenerateError = null,
 }: InstagramPhotoCardProps) {
+  const meta = PLATFORM_META['instagramPhoto'];
   const [rawCurrent, setCurrent] = useState(0);
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -219,14 +220,14 @@ export function InstagramPhotoCard({
   return (
     <article className="pb-5 border-b border-[var(--hair)]">
       <div className="flex items-baseline gap-2.5 mb-3">
-        <h3 className="text-[11px] font-extrabold uppercase tracking-[0.2em] shrink-0" style={{ color: '#6e1b33' }}>
-          06 · 사진 카드
+        <h3 className="text-[11px] font-extrabold uppercase tracking-[0.2em] shrink-0" style={{ color: meta.color }}>
+          {meta.no} · {meta.label}
         </h3>
-        <span className="flex-1 h-0.5 opacity-30 min-w-4" style={{ background: '#6e1b33' }} />
+        <span className="flex-1 h-0.5 opacity-30 min-w-4" style={{ background: meta.color }} />
         <span className="text-[11px] tracking-wider tabular-nums text-[var(--soft)] shrink-0">{total}장</span>
       </div>
 
-      <div className="pl-3.5 border-l-[3px] min-w-0" style={{ borderColor: '#6e1b33' }}>
+      <div className="pl-3.5 border-l-[3px] min-w-0" style={{ borderColor: meta.color }}>
         <div className="max-w-[420px]">
           <PhotoSlidePreview slide={slide} index={current} total={total}
             accent={accent} nextStory={nextStory} recap={recap} />
@@ -238,7 +239,7 @@ export function InstagramPhotoCard({
             onChange={setPickedCount}
             onRegenerate={() => onRegenerate(pickedCount ?? total)}
             busy={regenerating}
-            color="#6e1b33"
+            color={meta.color}
           />
           {regenerateError && (
             <p className="mt-2 text-xs text-[#8a2a12] break-words">⚠ {regenerateError}</p>

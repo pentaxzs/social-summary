@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { InstagramPost, InstagramSlide } from '@/lib/types';
+import { InstagramPost, InstagramSlide , PLATFORM_META } from '@/lib/types';
 import { CANVAS_HEAD, CANVAS_BODY, waitForCardFonts } from '@/lib/fonts';
 import { CardCountPicker } from '@/components/CardCountPicker';
 import { CARD_ACCENTS, DEFAULT_ACCENT, readStoredAccent, storeAccent } from '@/lib/card-theme';
@@ -166,6 +166,7 @@ export function InstagramCard({
   regenerating?: boolean;
   regenerateError?: string | null;
 }) {
+  const meta = PLATFORM_META['instagram'];
   const [rawCurrent, setCurrent] = useState(0);
   // 지금 보이는 장수를 기본으로 두되, 고르면 그쪽을 따른다
   const [pickedCount, setPickedCount] = useState<number | null>(null);
@@ -239,16 +240,16 @@ export function InstagramCard({
   return (
     <article className="pb-5 border-b border-[var(--hair)]">
       <div className="flex items-baseline gap-2.5 mb-3">
-        <h3 className="text-[11px] font-extrabold uppercase tracking-[0.2em] shrink-0" style={{ color: '#6e1b33' }}>
-          05 · Instagram
+        <h3 className="text-[11px] font-extrabold uppercase tracking-[0.2em] shrink-0" style={{ color: meta.color }}>
+          {meta.no} · {meta.label}
         </h3>
-        <span className="flex-1 h-0.5 opacity-30 min-w-4" style={{ background: '#6e1b33' }} />
+        <span className="flex-1 h-0.5 opacity-30 min-w-4" style={{ background: meta.color }} />
         <span className="text-[11px] tracking-wider tabular-nums text-[var(--soft)] shrink-0">
           {total}장
         </span>
       </div>
 
-      <div className="pl-3.5 border-l-[3px] min-w-0" style={{ borderColor: '#6e1b33' }}>
+      <div className="pl-3.5 border-l-[3px] min-w-0" style={{ borderColor: meta.color }}>
         <div className="max-w-[420px]">
           <SlidePreview slide={slide} index={current} total={total} accent={activeAccent} />
         </div>
@@ -259,7 +260,7 @@ export function InstagramCard({
             onChange={setPickedCount}
             onRegenerate={() => onRegenerate(pickedCount ?? total)}
             busy={regenerating}
-            color="#6e1b33"
+            color={meta.color}
           />
           {regenerateError && (
             <p className="mt-2 text-xs text-[#8a2a12] break-words">⚠ {regenerateError}</p>

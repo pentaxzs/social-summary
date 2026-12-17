@@ -156,7 +156,7 @@ export interface SummarizeError {
 }
 
 export const ALL_PLATFORMS: Platform[] = [
-  'twitter', 'thread', 'linkedin', 'geekNews', 'instagram', 'instagramPhoto', 'reddit', 'remember',
+  'twitter', 'thread', 'linkedin', 'geekNews', 'remember', 'reddit', 'instagram', 'instagramPhoto',
 ];
 
 /**
@@ -224,8 +224,8 @@ export const PLATFORM_META: Record<Platform, PlatformMeta> = {
   thread:         { no: '02', label: 'Thread',     color: '#3b352a' },
   linkedin:       { no: '03', label: 'LinkedIn',   color: '#1b3a55' },
   geekNews:       { no: '04', label: 'Geek News',  color: '#7a3d12' },
-  instagram:      { no: '05', label: 'Instagram',  color: '#6e1b33' },
-  instagramPhoto: { no: '06', label: '사진 카드',   color: '#6e1b33' },
-  reddit:         { no: '07', label: 'Reddit',     color: '#9c3416' },
-  remember:       { no: '08', label: '리멤버',      color: '#1f5e4a' },
+  remember:       { no: '05', label: '리멤버',      color: '#1f5e4a' },
+  reddit:         { no: '06', label: 'Reddit',     color: '#9c3416' },
+  instagram:      { no: '07', label: 'Instagram',  color: '#6e1b33' },
+  instagramPhoto: { no: '08', label: '사진 카드',   color: '#6e1b33' },
 };
