@@ -24,7 +24,7 @@ const SHAPES: Partial<Record<TextPlatform, Shape>> = {
     stops: ['LINKS', 'WHAT CHANGED', 'NOTICE', '---'],
   },
   remember: {
-    titleHeader: '제목 후보',
+    titleHeader: '제목',
     postHeader: '게시글',
     stops: ['---', '핵심 메시지', '공감 포인트', '바뀐 것', '적용한 장치'],
     pickPrefix: '추천',
@@ -63,7 +63,9 @@ function cleanTitle(line: string): string {
 }
 
 function extractTitle(lines: string[], shape: Shape): string | null {
-  const at = findHeader(lines, shape.titleHeader);
+  let at = findHeader(lines, shape.titleHeader);
+  // 예전 형식("제목 후보")도 읽어 준다
+  if (at < 0 && shape.titleHeader === '제목') at = findHeader(lines, '제목 후보');
   if (at < 0) return null;
 
   const numbered: Array<{ n: number; line: string }> = [];
@@ -85,7 +87,12 @@ function extractTitle(lines: string[], shape: Shape): string | null {
     if (numbered.length) break; // 목록이 끝났다
   }
 
-  if (!numbered.length) return null;
+  // 후보 목록이 아니라 제목 한 줄만 있는 경우
+  if (!numbered.length) {
+    const first = lines.slice(at + 1).find((l) => l.trim());
+    return first ? cleanTitle(first) || null : null;
+  }
+
   const chosen = (picked !== null && numbered.find((x) => x.n === picked)) || numbered[0];
   return cleanTitle(chosen.line) || null;
 }

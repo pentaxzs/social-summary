@@ -246,6 +246,7 @@ ${content}
 - 한 편에 핵심 메시지는 하나만 담는다. 여러 개를 욱여넣지 마라
 
 [제목]
+제목은 하나만 정한다. 후보를 늘어놓지 말고 가장 좋은 것을 골라 그것만 내놓는다.
 독자가 이 글을 읽어야 할 이유가 제목에서 보여야 한다. 주제를 설명하지 말고
 호기심이나 공감을 건드려라. 아래 유형 중에서 고르되, 역설형·경험형·미래 변화형을
 우선한다.
@@ -301,40 +302,30 @@ ${content}
 
 [원문 링크]
 게시글만 읽어도 값이 있어야 한다. 원문을 읽어야만 핵심을 알 수 있게 쓰지 마라.
-원문 링크는 본문 맨 아래에 한 줄로 자연스럽게 놓는다.${extra ? `
+원문 링크는 본문 맨 아래에 한 줄로 자연스럽게 놓는다.
+
+[마크다운을 쓰지 마라]
+리멤버는 마크다운을 해석하지 않는다. **굵게**, ##제목, *기울임*, \`코드\`,
+[링크](주소) 같은 표기는 그대로 글자로 보인다. 강조가 필요하면 문장으로 하고,
+링크는 주소를 그대로 적는다. 목록이 필요하면 가운뎃점(·)으로 시작한다.${extra ? `
 
 [이번에는]
 ${extra}` : ''}
 
 [출력 형식]
-아래 순서와 머리글 그대로, 다른 말 없이 한국어로 답한다.
-제목 후보와 게시글 본문이 그대로 올라가는 부분이고, 경계선 아래는 올리기 전에
-읽어보는 메모다.
+아래 순서와 머리글 그대로, 다른 말 없이 한국어로 답한다. 마크다운은 쓰지 않는다.
+제목과 게시글이 그대로 올라가는 부분이고, 경계선 아래 한 덩어리만 참고용이다.
 
-제목 후보
-1. <유형> — <제목>
-2. <유형> — <제목>
-3. <유형> — <제목>
-4. <유형> — <제목>
-5. <유형> — <제목>
-추천: <번호>번 — <왜 이것인지 한 줄>
+제목
+<제목 한 줄. 유형 표기나 설명은 붙이지 않는다>
 
 게시글
 <수정 없이 바로 올릴 수 있는 완성된 본문. 맨 아래 줄에 원문 링크>
 
 --- 여기부터는 올리기 전 확인용입니다. 글에는 넣지 마세요 ---
 
-핵심 메시지
-<원문이 하려던 말 한 줄>
-
 공감 포인트
 <리멤버 독자가 자기 일로 읽을 지점 두세 줄>
-
-바뀐 것
-<원문에서 무엇을 살리고, 줄이고, 뺐는지와 그 이유. 두세 줄>
-
-적용한 장치
-<읽히게 만들려고 쓴 요소. 자기 관련성·의외성처럼 이름을 대고 어디에 썼는지 한 줄씩>
 `.trim();
 
 /** 리멤버는 한국어라 다시 만들기 지시도 기존 한국어 지시를 그대로 쓴다 */
@@ -456,6 +447,24 @@ stat:
 `.trim();
 
 
+/**
+ * 리멤버는 마크다운을 해석하지 않는다. 프롬프트로 막아도 새어 나오면
+ * 별표가 그대로 글자로 보이므로 여기서 한 번 더 걷어낸다.
+ */
+function stripMarkdownStrict(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, (block) => block.replace(/```\w*\n?/g, ''))
+    .replace(/\*\*([\s\S]*?)\*\*/g, '$1')
+    .replace(/__([\s\S]*?)__/g, '$1')
+    .replace(/(?<!\*)\*(\S|\S[^*\n]*?\S)\*(?!\*)/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^[ \t]*[-*+][ \t]+/gm, '· ')
+    .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1 $2')
+    .replace(/\\n/g, '\n')
+    .trim();
+}
+
 function stripMarkdown(text: string): string {
   return text
     .replace(/\*\*([\s\S]*?)\*\*/g, '$1')
@@ -574,7 +583,7 @@ export async function summarizeUrl(
           throw rememberResult.reason;
         }
       } else if (rememberResult.value) {
-        const text = rememberResult.value.text.trim();
+        const text = stripMarkdownStrict(rememberResult.value.text);
         if (text) summaries.remember = text;
       }
     }
@@ -707,7 +716,7 @@ export async function regenerateSummary(
         model,
         prompt: REMEMBER_PROMPT(source.title, source.content, url, extra),
       });
-      const text = result.text.trim();
+      const text = stripMarkdownStrict(result.text);
       if (!text) return { error: 'AI가 빈 응답을 반환했습니다. 다시 시도해주세요.' };
       return { text };
     }
