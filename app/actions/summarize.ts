@@ -6,7 +6,7 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { extractContent } from '@/lib/extract-content';
 import { platformLength, X_URL_WEIGHT } from '@/lib/platform-length';
-import { assignImagesToSlides, generateDeckImages } from './image-sources';
+import { assignImagesToSlides } from './image-sources';
 import {
   Provider,
   PROVIDERS,
@@ -882,31 +882,27 @@ export async function summarizeUrl(
       }
     }
 
-    // 사진 카드 #2 — 글을 받은 뒤 장마다 그림을 만든다
+    // 사진 카드 #2 — 글만 만들어 돌려준다.
+    // 그림까지 여기서 그리면 한 호출이 몇 분으로 늘어나고, 한 장이라도
+    // 어긋나면 묶음 전체가 사라진다. 그림은 화면이 받은 뒤에 한 장씩 채운다
     let instagramPhoto2Post: InstagramPhoto2Post | null = null;
-    if (includePhoto2 && photo2Result.status === 'fulfilled' && photo2Result.value) {
-      try {
-        const m = photo2Result.value.text.match(/\{[\s\S]*\}/);
-        if (m) {
-          const parsed = JSON.parse(m[0]) as InstagramPhoto2Post;
-          if (Array.isArray(parsed.slides) && parsed.slides.length > 0) {
-            const slides = parsed.slides.slice(0, deck2Slides);
-            const images = openaiImageKey
-              ? await generateDeckImages(slides.map((s) => s.image_prompt || ''), openaiImageKey)
-              : slides.map(() => '');
-            instagramPhoto2Post = {
-              ...parsed,
-              slides: slides.map((slide, i) => ({ ...slide, image_url: images[i] || '' })),
-            };
-          }
-        }
-      } catch {
-        /* 파싱 실패 시 null 유지 */
+    let photo2Error: string | undefined;
+    if (includePhoto2) {
+      if (photo2Result.status === 'rejected') {
+        photo2Error = photo2Result.reason instanceof Error
+          ? photo2Result.reason.message
+          : '카드를 만들지 못했습니다';
+      } else if (!photo2Result.value) {
+        photo2Error = 'AI가 빈 응답을 반환했습니다';
+      } else {
+        const parsed = parsePhoto2(photo2Result.value.text, deck2Slides);
+        if ('error' in parsed) photo2Error = parsed.error;
+        else instagramPhoto2Post = parsed.post;
       }
     }
 
     return {
-      summaries, instagramPost, instagramPhotoPost, instagramPhoto2Post,
+      summaries, instagramPost, instagramPhotoPost, instagramPhoto2Post, photo2Error,
       source: { title, content },
     };
   } catch (err: unknown) {
@@ -1104,13 +1100,48 @@ export async function regenerateInstagramPost(
   }
 }
 
+/**
+ * #2 응답을 읽는다. 실패하면 왜 실패했는지 돌려준다 —
+ * 조용히 null 로 두면 화면에는 아무 일도 안 일어난 것처럼 보인다.
+ */
+function parsePhoto2(
+  raw: string,
+  slideCount: number,
+): { post: InstagramPhoto2Post } | { error: string } {
+  const m = raw.match(/\{[\s\S]*\}/);
+  if (!m) return { error: 'AI 응답에서 JSON을 찾지 못했습니다. 다시 시도해주세요' };
+
+  let parsed: InstagramPhoto2Post;
+  try {
+    parsed = JSON.parse(m[0]) as InstagramPhoto2Post;
+  } catch {
+    return { error: 'AI 응답이 올바른 JSON이 아닙니다. 다시 시도해주세요' };
+  }
+
+  if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) {
+    return { error: 'AI가 카드를 만들지 못했습니다. 다시 시도해주세요' };
+  }
+
+  return {
+    post: {
+      ...parsed,
+      series: parsed.series || '',
+      caption: parsed.caption || '',
+      slides: parsed.slides.slice(0, slideCount).map((s, i) => ({
+        ...s,
+        slide_number: i + 1,
+        image_url: '',
+      })),
+    },
+  };
+}
+
 /** 사진 카드 #2 를 장수를 정해 다시 만든다 */
 export async function regeneratePhoto2Post(
   source: SourceDoc,
   cardCount: number,
   provider: Provider,
   apiKey: string,
-  openaiImageKey?: string,
 ): Promise<{ post?: InstagramPhoto2Post; error?: string }> {
   const total = (CARD2_COUNTS as readonly number[]).includes(cardCount)
     ? cardCount
@@ -1123,22 +1154,8 @@ export async function regeneratePhoto2Post(
       prompt: PHOTO2_PROMPT(source.title, source.content, total),
     });
 
-    const m = result.text.match(/\{[\s\S]*\}/);
-    if (!m) return { error: 'AI 응답을 읽지 못했습니다. 다시 시도해주세요.' };
-
-    const parsed = JSON.parse(m[0]) as InstagramPhoto2Post;
-    if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) {
-      return { error: 'AI가 카드를 만들지 못했습니다. 다시 시도해주세요.' };
-    }
-
-    const slides = parsed.slides.slice(0, total);
-    const images = openaiImageKey
-      ? await generateDeckImages(slides.map((s) => s.image_prompt || ''), openaiImageKey)
-      : slides.map(() => '');
-
-    return {
-      post: { ...parsed, slides: slides.map((s, i) => ({ ...s, image_url: images[i] || '' })) },
-    };
+    const parsed = parsePhoto2(result.text, total);
+    return 'error' in parsed ? { error: parsed.error } : { post: parsed.post };
   } catch (err: unknown) {
     const raw = err instanceof Error ? err.message : '';
     if (/401|authentication|invalid.*key|api.?key|unauthorized/i.test(raw)) {

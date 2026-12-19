@@ -53,7 +53,7 @@ const LS_YOUTUBE_KEY = 'ss_youtube_key';
 
 
 /** 요청은 끝났는데 결과가 없는 플랫폼. 조용히 사라지지 않고 왜 비었는지 알린다 */
-function FailedCard({ platform }: { platform: Platform }) {
+function FailedCard({ platform, reason }: { platform: Platform; reason?: string | null }) {
   const meta = PLATFORM_META[platform];
   return (
     <div className="pb-5 border-b border-[var(--hair)]">
@@ -63,9 +63,13 @@ function FailedCard({ platform }: { platform: Platform }) {
         </span>
         <span className="flex-1 h-0.5 opacity-30 min-w-4" style={{ background: meta.color }} />
       </div>
-      <p className="pl-3.5 border-l-[3px] text-[15px] text-[var(--soft)]" style={{ borderColor: meta.color }}>
-        이 플랫폼은 만들지 못했습니다. 다시 생성해보세요.
-      </p>
+      <div className="pl-3.5 border-l-[3px]" style={{ borderColor: meta.color }}>
+        <p className="text-[15px] text-[var(--soft)]">
+          이 플랫폼은 만들지 못했습니다. 다시 생성해보세요.
+        </p>
+        {/* 왜 실패했는지 알 수 있으면 적어준다. 그냥 사라지면 손쓸 데가 없다 */}
+        {reason && <p className="mt-1.5 text-xs text-[#8a2a12] break-words">⚠ {reason}</p>}
+      </div>
     </div>
   );
 }
@@ -90,6 +94,7 @@ export default function Home() {
   const [photo2Busy, setPhoto2Busy] = useState(false);
   const [photo2Error, setPhoto2Error] = useState<string | null>(null);
   const [photo2ImageBusy, setPhoto2ImageBusy] = useState(false);
+  const [photo2Pending, setPhoto2Pending] = useState(0);
   const [photo2ImageError, setPhoto2ImageError] = useState<string | null>(null);
   const [deckBusy, setDeckBusy] = useState<'instagram' | 'instagramPhoto' | null>(null);
   const [deckError, setDeckError] = useState<Partial<Record<'instagram' | 'instagramPhoto', string>>>({});
@@ -246,17 +251,46 @@ export default function Home() {
     setPhoto2Busy(true);
     setPhoto2Error(null);
     try {
-      const r = await regeneratePhoto2Post(
-        source, count, provider, apiKey,
-        provider === 'openai' ? apiKey : openaiImageKey || undefined,
-      );
+      const r = await regeneratePhoto2Post(source, count, provider, apiKey);
       if (r.error) { setPhoto2Error(r.error); return; }
-      if (r.post) setPhoto2Post(r.post);
+      if (r.post) {
+        setPhoto2Post(r.post);
+        void fillPhoto2Images(r.post);
+      }
     } catch {
       setPhoto2Error('다시 만드는 중 오류가 발생했습니다');
     } finally {
       setPhoto2Busy(false);
     }
+  }
+
+  /**
+   * 글이 먼저 오고 그림이 뒤따른다. 장마다 따로 요청해서, 한 장이 실패해도
+   * 나머지는 그대로 채워진다. 그림 한 장이 수십 초라 동시에 보낸다.
+   */
+  async function fillPhoto2Images(post: InstagramPhoto2Post) {
+    const key = provider === 'openai' ? apiKey : openaiImageKey;
+    if (!key) {
+      setPhoto2ImageError('OpenAI 키가 없어 그림을 만들지 못했습니다');
+      return;
+    }
+    setPhoto2Pending(post.slides.length);
+    setPhoto2ImageError(null);
+    let failure: string | null = null;
+
+    await Promise.all(post.slides.map(async (slide, i) => {
+      try {
+        const r = await regenerateDeckImage(slide.image_prompt || '', key);
+        if (r.url) handlePhoto2ImageChange(i, r.url);
+        else failure = failure ?? (r.error || '그림을 만들지 못했습니다');
+      } catch {
+        failure = failure ?? '그림을 만드는 중 오류가 발생했습니다';
+      } finally {
+        setPhoto2Pending((n) => Math.max(0, n - 1));
+      }
+    }));
+
+    if (failure) setPhoto2ImageError(failure);
   }
 
   function handlePhoto2ImageChange(slideIndex: number, newUrl: string) {
@@ -706,6 +740,7 @@ export default function Home() {
                   onImageChange={handlePhoto2ImageChange}
                   onRegenerateImage={handlePhoto2Image}
                   isRegenerating={photo2ImageBusy}
+                  pendingImages={photo2Pending}
                   imageError={photo2ImageError}
                   onRegenerate={handlePhoto2Regenerate}
                   regenerating={photo2Busy}
@@ -714,7 +749,7 @@ export default function Home() {
               ) : isPending ? (
                 <SummarySkeleton platform="instagramPhoto2" />
               ) : (
-                <FailedCard platform="instagramPhoto2" />
+                <FailedCard platform="instagramPhoto2" reason={photo2Error} />
               ))}
           </div>
         </section>

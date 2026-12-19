@@ -178,6 +178,8 @@ export interface SummarizeResult {
   instagramPost: InstagramPost | null;
   instagramPhotoPost: InstagramPhotoPost | null;
   instagramPhoto2Post: InstagramPhoto2Post | null;
+  /** 사진 카드 #2 만 실패했을 때의 이유. 나머지 결과는 그대로 돌려준다 */
+  photo2Error?: string;
   source: SourceDoc;
   error?: never;
 }

@@ -13,6 +13,8 @@ interface Props {
   onImageChange: (slideIndex: number, newUrl: string) => void;
   onRegenerateImage: (slideIndex: number) => void;
   isRegenerating: boolean;
+  /** 아직 그려지는 중인 장 수 */
+  pendingImages?: number;
   imageError: string | null;
   onRegenerate: (cardCount: number) => void;
   regenerating?: boolean;
@@ -96,7 +98,7 @@ function Preview({ post, index, accent }: { post: InstagramPhoto2Post; index: nu
 }
 
 export function InstagramPhoto2Card({
-  post, onImageChange, onRegenerateImage, isRegenerating, imageError,
+  post, onImageChange, onRegenerateImage, isRegenerating, pendingImages = 0, imageError,
   onRegenerate, regenerating = false, regenerateError = null,
 }: Props) {
   const meta = PLATFORM_META.instagramPhoto2;
@@ -235,7 +237,12 @@ export function InstagramPhoto2Card({
               disabled={isRegenerating || uploading} onChange={handleUpload} />
           </label>
           {isRegenerating && <span className="text-[11px] text-[var(--soft)]">그리는 중…</span>}
-          {!slide?.image_url && !isRegenerating && !uploading && (
+          {pendingImages > 0 && (
+            <span className="text-[11px] text-[var(--soft)]">
+              그림 만드는 중 · {pendingImages}장 남음 (한 장에 30초쯤 걸립니다)
+            </span>
+          )}
+          {!slide?.image_url && !isRegenerating && !uploading && pendingImages === 0 && (
             <span className="text-[11px] text-[var(--soft)]">
               그림 없음 — OpenAI 키가 있어야 만들어집니다
             </span>

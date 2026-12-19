@@ -339,31 +339,6 @@ const PHOTO2_STYLE =
   + 'gentle studio lighting, soft shadows, pastel background, centered composition, '
   + 'wide landscape frame. Absolutely no text, letters, numbers, logos or UI in the frame.';
 
-/**
- * 장마다 그림을 하나씩 만든다. Unsplash 는 쓰지 않는다 —
- * 글에 딱 맞는 사진을 스톡에서 찾는 건 거의 안 되는 일이다.
- *
- * 한 장씩 차례로 만들면 넉 장에 수 분이 걸려 서버 실행 시간에 걸린다.
- * 동시에 요청해서 가장 느린 한 장만큼만 기다린다.
- */
-export async function generateDeckImages(
-  prompts: string[],
-  openaiKey: string,
-): Promise<string[]> {
-  const specs = (await availableImageSpecs(openaiKey)) ?? IMAGE_PREFERENCE;
-  if (specs.length === 0) return prompts.map(() => '');
-
-  const results = await Promise.all(
-    prompts.map(async (prompt) => {
-      if (!prompt.trim()) return '';
-      const out = await generateImageWithGPT(`${prompt.trim()} ${PHOTO2_STYLE}`, openaiKey, specs);
-      if (!out.url) console.error(`[photo2] ${out.error}`);
-      return out.url ?? '';
-    }),
-  );
-  return results;
-}
-
 /** 사진 카드 #2 한 장만 다시 그린다 */
 export async function regenerateDeckImage(
   prompt: string,
