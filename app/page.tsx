@@ -253,10 +253,8 @@ export default function Home() {
     try {
       const r = await regeneratePhoto2Post(source, count, provider, apiKey);
       if (r.error) { setPhoto2Error(r.error); return; }
-      if (r.post) {
-        setPhoto2Post(r.post);
-        void fillPhoto2Images(r.post);
-      }
+      // 글만 새로 만든다. 그림은 글이 맘에 든 뒤에 누르면 된다
+      if (r.post) setPhoto2Post(r.post);
     } catch {
       setPhoto2Error('다시 만드는 중 오류가 발생했습니다');
     } finally {
@@ -265,10 +263,14 @@ export default function Home() {
   }
 
   /**
-   * 글이 먼저 오고 그림이 뒤따른다. 장마다 따로 요청해서, 한 장이 실패해도
-   * 나머지는 그대로 채워진다. 그림 한 장이 수십 초라 동시에 보낸다.
+   * 그림을 한 번에 다 만든다. 자동으로 돌리지 않는 이유는 돈 때문이다 —
+   * 글이 맘에 안 들어 버릴 묶음에도 장당 비용이 나간다.
+   * 장마다 따로 요청해서 한 장이 실패해도 나머지는 채워지고,
+   * 한 장이 수십 초라 동시에 보낸다.
    */
-  async function fillPhoto2Images(post: InstagramPhoto2Post) {
+  async function fillPhoto2Images() {
+    const post = photo2Post;
+    if (!post || photo2Pending > 0) return;
     const key = provider === 'openai' ? apiKey : openaiImageKey;
     if (!key) {
       setPhoto2ImageError('OpenAI 키가 없어 그림을 만들지 못했습니다');
@@ -739,6 +741,7 @@ export default function Home() {
                   post={photo2Post}
                   onImageChange={handlePhoto2ImageChange}
                   onRegenerateImage={handlePhoto2Image}
+                  onGenerateAll={fillPhoto2Images}
                   isRegenerating={photo2ImageBusy}
                   pendingImages={photo2Pending}
                   imageError={photo2ImageError}

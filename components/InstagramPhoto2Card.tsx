@@ -12,6 +12,8 @@ interface Props {
   post: InstagramPhoto2Post;
   onImageChange: (slideIndex: number, newUrl: string) => void;
   onRegenerateImage: (slideIndex: number) => void;
+  /** 아직 그림이 없는 장을 한 번에 채운다 */
+  onGenerateAll: () => void;
   isRegenerating: boolean;
   /** 아직 그려지는 중인 장 수 */
   pendingImages?: number;
@@ -98,7 +100,8 @@ function Preview({ post, index, accent }: { post: InstagramPhoto2Post; index: nu
 }
 
 export function InstagramPhoto2Card({
-  post, onImageChange, onRegenerateImage, isRegenerating, pendingImages = 0, imageError,
+  post, onImageChange, onRegenerateImage, onGenerateAll,
+  isRegenerating, pendingImages = 0, imageError,
   onRegenerate, regenerating = false, regenerateError = null,
 }: Props) {
   const meta = PLATFORM_META.instagramPhoto2;
@@ -116,6 +119,7 @@ export function InstagramPhoto2Card({
   const total = post.slides.length;
   const current = Math.min(rawCurrent, total - 1);
   const slide: Photo2Slide | undefined = post.slides[current];
+  const drawn = post.slides.filter((s) => s.image_url).length;
 
   async function save(i: number) {
     await waitForPhotoFonts();
@@ -201,7 +205,7 @@ export function InstagramPhoto2Card({
               onClick={() => onRegenerate(pickedCount ?? total)}>
               {regenerating ? '만드는 중…' : '다시 생성'}
             </button>
-            <span className="text-[11px] text-[var(--soft)]">장마다 그림을 새로 만듭니다</span>
+            <span className="text-[11px] text-[var(--soft)]">글만 다시 씁니다. 그림은 그대로 비워집니다</span>
           </div>
           {regenerateError && <p className="mt-2 text-xs text-[#8a2a12] break-words">⚠ {regenerateError}</p>}
         </div>
@@ -228,9 +232,16 @@ export function InstagramPhoto2Card({
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3">
-          <span className="np-label">이 장 그림</span>
+          <span className="np-label">그림 {drawn} / {total}</span>
+          <button type="button" onClick={onGenerateAll}
+            disabled={isRegenerating || uploading || pendingImages > 0 || drawn === total}
+            className={act}>
+            {drawn === 0 ? '그림 전부 만들기' : '빈 장 채우기'}
+          </button>
           <button type="button" onClick={() => onRegenerateImage(current)}
-            disabled={isRegenerating || uploading} className={act}>다시 그리기</button>
+            disabled={isRegenerating || uploading || pendingImages > 0} className={act}>
+            {slide?.image_url ? '이 장 다시 그리기' : '이 장만 만들기'}
+          </button>
           <label className={`${act} cursor-pointer`}>
             {uploading ? '올리는 중…' : '직접 올리기'}
             <input type="file" accept="image/*" className="sr-only"
@@ -242,9 +253,9 @@ export function InstagramPhoto2Card({
               그림 만드는 중 · {pendingImages}장 남음 (한 장에 30초쯤 걸립니다)
             </span>
           )}
-          {!slide?.image_url && !isRegenerating && !uploading && pendingImages === 0 && (
+          {drawn === 0 && !isRegenerating && !uploading && pendingImages === 0 && (
             <span className="text-[11px] text-[var(--soft)]">
-              그림 없음 — OpenAI 키가 있어야 만들어집니다
+              글을 먼저 보고 마음에 들 때 그리세요. 한 장에 30초쯤, 비용이 듭니다
             </span>
           )}
         </div>
