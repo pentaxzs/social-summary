@@ -37,10 +37,12 @@ export function SummaryCard({
   const toneRef = useRef<HTMLDivElement>(null);
 
   const meta = PLATFORM_META[platform];
-  const limit = PLATFORM_LIMITS[platform];
+  // 제한이 없는 플랫폼이 흘러들어도 결과 전체가 죽지 않게 한다.
+  // 한 칸 때문에 방금 만든 카드가 다 사라지는 편이 더 나쁘다
+  const limit = PLATFORM_LIMITS[platform] ?? 0;
   // X 는 한글을 2로 세므로 글자 수를 그대로 보여주면 틀린 숫자가 된다
   const count = platformLength(platform, text);
-  const showsLimit = SHOWS_CHAR_LIMIT(platform);
+  const showsLimit = limit > 0 && SHOWS_CHAR_LIMIT(platform);
   const over = showsLimit && count > limit;
 
   useEffect(() => {

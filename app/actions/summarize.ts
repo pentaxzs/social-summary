@@ -24,6 +24,8 @@ import {
   DEFAULT_CARD_COUNT,
   CARD2_COUNTS,
   DEFAULT_CARD2_COUNT,
+  JSON_PLATFORMS,
+  OWN_PROMPT_PLATFORMS,
   InstagramPhoto2Post,
   SourceDoc,
 } from '@/lib/types';
@@ -69,7 +71,7 @@ function createModel(provider: Provider, apiKey: string) {
 }
 
 /** 한 번의 JSON 호출로 함께 만드는 한국어 플랫폼들. Reddit 은 여기 끼지 않는다 */
-type JsonPlatform = Exclude<TextPlatform, 'reddit' | 'remember' | 'clien'>;
+type JsonPlatform = Exclude<TextPlatform, (typeof OWN_PROMPT_PLATFORMS)[number]>;
 
 const PLATFORM_INSTRUCTIONS: Record<JsonPlatform, string> = {
   // X 는 280"가중치"가 상한이고 한글은 글자당 2로 센다. 링크가 23을 먹고
@@ -710,8 +712,9 @@ export async function summarizeUrl(
     const { title, content } = await extractContent(url, youtubeKey);
     const model = createModel(provider, apiKey);
 
+    // 손으로 적은 제외 목록을 쓰지 않는다. 플랫폼이 늘 때마다 어긋났다
     const textPlatforms = selectedPlatforms.filter(
-      (p): p is JsonPlatform => p !== 'instagram' && p !== 'instagramPhoto' && p !== 'reddit',
+      (p): p is JsonPlatform => (JSON_PLATFORMS as string[]).includes(p),
     );
     const includeInstagram = selectedPlatforms.includes('instagram');
     const includeInstagramPhoto = selectedPlatforms.includes('instagramPhoto');

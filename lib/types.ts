@@ -86,7 +86,17 @@ export interface PlatformSummaries {
 }
 
 export type TextPlatform = keyof PlatformSummaries;
-export type Platform = TextPlatform | 'instagram' | 'instagramPhoto' | 'instagramPhoto2';
+/**
+ * 카드 묶음으로 그려지는 플랫폼. 글 카드가 아니라서 글자 수 제한도,
+ * 복사·다시 생성 같은 글 카드용 동작도 없다.
+ */
+export const CARD_PLATFORMS = ['instagram', 'instagramPhoto', 'instagramPhoto2'] as const;
+export type CardPlatform = (typeof CARD_PLATFORMS)[number];
+
+/** 자기 프롬프트로 따로 부르는 글 플랫폼. 공용 JSON 호출에 끼지 않는다 */
+export const OWN_PROMPT_PLATFORMS = ['reddit', 'remember', 'clien'] as const;
+
+export type Platform = TextPlatform | CardPlatform;
 
 export type InstagramSlideLayout = 'cover' | 'content' | 'stat' | 'outro';
 
@@ -187,12 +197,20 @@ export const ALL_PLATFORMS: Platform[] = [
 ];
 
 /**
- * 텍스트 카드로 그려지는 플랫폼. ALL_PLATFORMS 에서 끌어낸다.
- * 손으로 적은 목록을 따로 들고 있었더니 Reddit 을 더하면서 한쪽을
- * 빠뜨렸고, 결과가 만들어지고도 화면에 카드가 안 나왔다.
+ * 글 카드로 그려지는 플랫폼.
+ *
+ * 전에는 "instagram 과 instagramPhoto 만 빼기"로 적어두었다. 그 목록은
+ * 플랫폼을 더할 때마다 손으로 고쳐야 했고, 사진 카드 #2 를 더하면서
+ * 빠뜨려 글 카드로 그리려다 화면이 통째로 죽었다.
+ * 이제 카드 묶음 목록을 빼는 방식이라 한쪽만 고치면 끝난다.
  */
 export const TEXT_PLATFORMS: TextPlatform[] = ALL_PLATFORMS.filter(
-  (p): p is TextPlatform => p !== 'instagram' && p !== 'instagramPhoto',
+  (p): p is TextPlatform => !(CARD_PLATFORMS as readonly string[]).includes(p),
+);
+
+/** 한 번의 JSON 호출로 함께 만드는 플랫폼 */
+export const JSON_PLATFORMS: TextPlatform[] = TEXT_PLATFORMS.filter(
+  (p) => !(OWN_PROMPT_PLATFORMS as readonly string[]).includes(p),
 );
 
 /**
