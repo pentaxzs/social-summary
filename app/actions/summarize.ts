@@ -31,6 +31,47 @@ import {
 } from '@/lib/types';
 
 /**
+ * 모델이 JSON 문자열 안에 생 줄바꿈을 넣어 보내는 일이 잦다.
+ * 한국어 카드처럼 줄바꿈이 많은 출력에서 특히 그렇고, 그대로 두면
+ * JSON.parse 가 통째로 실패해 묶음 하나가 날아간다. 문자열 안쪽만 고친다.
+ */
+function repairJsonStrings(raw: string): string {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (const ch of raw) {
+    if (!inString) {
+      if (ch === '"') inString = true;
+      out += ch;
+      continue;
+    }
+    if (escaped) { out += ch; escaped = false; continue; }
+    if (ch === '\\') { out += ch; escaped = true; continue; }
+    if (ch === '"') { inString = false; out += ch; continue; }
+    if (ch === '\n') { out += '\\n'; continue; }
+    if (ch === '\r') continue;
+    if (ch === '\t') { out += '\\t'; continue; }
+    out += ch;
+  }
+  return out;
+}
+
+/** 응답에서 JSON 덩어리를 꺼내 읽는다. 한 번 실패하면 고쳐서 다시 읽는다 */
+function parseJsonBlock<T>(raw: string): T | null {
+  const m = raw.match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try {
+    return JSON.parse(m[0]) as T;
+  } catch {
+    try {
+      return JSON.parse(repairJsonStrings(m[0])) as T;
+    } catch {
+      return null;
+    }
+  }
+}
+
+/**
  * 플랫폼이 세는 방식으로 재서 문장 끝에서 자른다.
  * X 는 한글을 2로 세므로 글자 수로 자르면 늘 넘친다.
  */
@@ -757,10 +798,8 @@ export async function summarizeUrl(
       const result = textResult.value;
       if (!result) throw new Error('AI 응답이 없습니다. 다시 시도해주세요.');
 
-      const jsonMatch = result.text.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) throw new Error('AI 응답을 파싱할 수 없습니다. 다시 시도해주세요.');
-
-      const parsed = JSON.parse(jsonMatch[0]) as Partial<PlatformSummaries>;
+      const parsed = parseJsonBlock<Partial<PlatformSummaries>>(result.text);
+      if (!parsed) throw new Error('AI 응답을 파싱할 수 없습니다. 다시 시도해주세요.');
 
       for (const key of textPlatforms) {
         if (typeof parsed[key] !== 'string') {
@@ -833,9 +872,8 @@ export async function summarizeUrl(
         // 텍스트 성공 + Instagram 실패 → 텍스트 결과만 반환
       } else if (instaResult.status === 'fulfilled' && instaResult.value) {
         try {
-          const instaMatch = instaResult.value.text.match(/\{[\s\S]*\}/);
-          if (instaMatch) {
-            const parsed = JSON.parse(instaMatch[0]) as InstagramPost;
+          const parsed = parseJsonBlock<InstagramPost>(instaResult.value.text);
+          if (parsed) {
             if (parsed.slides && Array.isArray(parsed.slides) && parsed.slides.length > 0) {
               instagramPost = parsed;
             }
@@ -853,9 +891,8 @@ export async function summarizeUrl(
         if (textPlatforms.length === 0 && !includeInstagram) throw instaPhotoTextResult.reason;
       } else if (instaPhotoTextResult.status === 'fulfilled' && instaPhotoTextResult.value) {
         try {
-          const photoMatch = instaPhotoTextResult.value.text.match(/\{[\s\S]*\}/);
-          if (photoMatch) {
-            const parsed = JSON.parse(photoMatch[0]) as InstagramPost;
+          const parsed = parseJsonBlock<InstagramPost>(instaPhotoTextResult.value.text);
+          if (parsed) {
             if (parsed.slides && Array.isArray(parsed.slides) && parsed.slides.length > 0) {
               // 원문 기사 이미지는 쓰지 않는다 — image-sources 의 주석 참고
               const imageUrls = await assignImagesToSlides(
@@ -1067,10 +1104,8 @@ export async function regenerateInstagramPost(
       prompt: INSTAGRAM_PROMPT(source.title, source.content, total - 1),
     });
 
-    const match = result.text.match(/\{[\s\S]*\}/);
-    if (!match) return { error: 'AI 응답을 읽지 못했습니다. 다시 시도해주세요.' };
-
-    const parsed = JSON.parse(match[0]) as InstagramPost;
+    const parsed = parseJsonBlock<InstagramPost>(result.text);
+    if (!parsed) return { error: 'AI 응답을 읽지 못했습니다. 다시 시도해주세요.' };
     if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) {
       return { error: 'AI가 카드를 만들지 못했습니다. 다시 시도해주세요.' };
     }
@@ -1108,15 +1143,8 @@ function parsePhoto2(
   raw: string,
   slideCount: number,
 ): { post: InstagramPhoto2Post } | { error: string } {
-  const m = raw.match(/\{[\s\S]*\}/);
-  if (!m) return { error: 'AI 응답에서 JSON을 찾지 못했습니다. 다시 시도해주세요' };
-
-  let parsed: InstagramPhoto2Post;
-  try {
-    parsed = JSON.parse(m[0]) as InstagramPhoto2Post;
-  } catch {
-    return { error: 'AI 응답이 올바른 JSON이 아닙니다. 다시 시도해주세요' };
-  }
+  const parsed = parseJsonBlock<InstagramPhoto2Post>(raw);
+  if (!parsed) return { error: 'AI 응답을 읽지 못했습니다. 다시 시도해주세요' };
 
   if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) {
     return { error: 'AI가 카드를 만들지 못했습니다. 다시 시도해주세요' };

@@ -676,7 +676,9 @@ export default function Home() {
       )}
 
       {/* 결과 */}
-      {(isPending || hasResults) && !error && (
+      {/* 요청했으면 결과 영역을 연다. 성공한 게 있을 때만 열었더니,
+          전부 실패한 경우 실패 카드까지 같이 사라져 아무 일도 없던 것처럼 보였다 */}
+      {(isPending || hasResults || submittedPlatforms.size > 0) && !error && (
         <section className="mt-10">
           <h2 className="np-label border-t-[5px] border-[var(--ink)] pt-1.5">
             생성 결과{resultCount > 0 && ` · ${resultCount}개`}
