@@ -289,8 +289,8 @@ export function drawPhotoText(
 /* ─── 마지막 장: 팔로우 카드 ─── */
 
 export const PROFILE = {
-  handle: 'mongle_ux',
-  name: '몽글 UX',
+  handle: 'Makers Note',
+  name: '5명의 실무진 이야기',
   /** public/ 에 넣은 프로필 이미지. 없으면 핸들 첫 글자로 대체한다 */
   avatar: '/profile.png',
 };
