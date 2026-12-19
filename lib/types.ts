@@ -200,7 +200,8 @@ export const CARD_COUNTS = [5, 6, 7, 8, 9, 10] as const;
 export const DEFAULT_CARD_COUNT = 8;
 
 export const PLATFORM_LIMITS: Record<keyof PlatformSummaries, number> = {
-  twitter: 250,
+  // X 는 글자가 아니라 가중치로 센다 (한글·이모지 2, URL 23). lib/platform-length.ts 참고
+  twitter: 280,
   thread: 500,
   linkedin: 800,
   geekNews: 1200,

@@ -10,6 +10,7 @@ import {
   RegenerateMode,
 } from '@/lib/types';
 import { parseStructured } from '@/lib/structured-summary';
+import { platformLength } from '@/lib/platform-length';
 
 interface SummaryCardProps {
   platform: keyof PlatformSummaries;
@@ -37,7 +38,8 @@ export function SummaryCard({
 
   const meta = PLATFORM_META[platform];
   const limit = PLATFORM_LIMITS[platform];
-  const count = text.length;
+  // X 는 한글을 2로 세므로 글자 수를 그대로 보여주면 틀린 숫자가 된다
+  const count = platformLength(platform, text);
   const showsLimit = SHOWS_CHAR_LIMIT(platform);
   const over = showsLimit && count > limit;
 
@@ -94,7 +96,7 @@ export function SummaryCard({
           }`}
         >
           {showsLimit
-            ? `${count.toLocaleString()} / ${limit.toLocaleString()}자`
+            ? `${count.toLocaleString()} / ${limit.toLocaleString()}${platform === 'twitter' ? '' : '자'}`
             : `${count.toLocaleString()}자`}
         </span>
       </div>

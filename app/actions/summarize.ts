@@ -5,6 +5,7 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { extractContent } from '@/lib/extract-content';
+import { platformLength, X_URL_WEIGHT } from '@/lib/platform-length';
 import { assignImagesToSlides } from './image-sources';
 import {
   Provider,
@@ -24,15 +25,33 @@ import {
   SourceDoc,
 } from '@/lib/types';
 
-function truncateAtSentence(text: string, limit: number): string {
-  if (text.length <= limit) return text;
-  const slice = text.slice(0, limit);
-  for (let i = slice.length - 1; i >= Math.floor(limit * 0.6); i--) {
-    if (slice[i] === '.' || slice[i] === '!' || slice[i] === '?') {
-      return slice.slice(0, i + 1).trim();
+/**
+ * 플랫폼이 세는 방식으로 재서 문장 끝에서 자른다.
+ * X 는 한글을 2로 세므로 글자 수로 자르면 늘 넘친다.
+ */
+function truncateForPlatform(platform: TextPlatform, text: string, budget: number): string {
+  if (platformLength(platform, text) <= budget) return text;
+
+  // 예산에 맞을 때까지 뒤에서 한 글자씩 줄인다
+  let cut = text;
+  while (cut.length > 0 && platformLength(platform, cut) > budget) {
+    cut = cut.slice(0, -1);
+  }
+  // 문장 끝으로 당긴다
+  for (let i = cut.length - 1; i >= Math.floor(cut.length * 0.6); i--) {
+    if ('.!?'.includes(cut[i]) || cut[i] === '다' || cut[i] === '요') {
+      return cut.slice(0, i + 1).trim();
     }
   }
-  return slice.trim();
+  return cut.trim();
+}
+
+/** 뒤에 자동으로 붙는 링크가 먹는 자리 */
+function linkCost(platform: TextPlatform, url: string): number {
+  const marker = '\n\n👉 '.length + 1; // 줄바꿈 둘 + 이모지 + 공백
+  return platform === 'twitter'
+    ? X_URL_WEIGHT + marker + 1 // 이모지가 가중치 2
+    : url.length + marker;
 }
 
 function createModel(provider: Provider, apiKey: string) {
@@ -50,15 +69,42 @@ function createModel(provider: Provider, apiKey: string) {
 type JsonPlatform = Exclude<TextPlatform, 'reddit' | 'remember' | 'clien'>;
 
 const PLATFORM_INSTRUCTIONS: Record<JsonPlatform, string> = {
-  twitter: `- twitter: 200자 이상 ${PLATFORM_LIMITS.twitter}자 이하. 핵심만 담은 간결하고 임팩트 있는 문장.`,
-  thread: `- thread: 400자 이상 ${PLATFORM_LIMITS.thread}자 이하. 조금 더 상세하게, 대화체로.`,
-  linkedin: `- linkedin: 700자 이상 ${PLATFORM_LIMITS.linkedin}자 이하. 전문적인 톤. 반드시 아래 구조를 지켜줘:
+  // X 는 280"가중치"가 상한이고 한글은 글자당 2로 센다. 링크가 23을 먹고
+  // 자동으로 붙으므로, 본문에 쓸 수 있는 한국어는 110자 안쪽이다
+  twitter: `- twitter: 한국어 80~110자. 절대 110자를 넘기지 마.
+  X는 한글을 글자당 2로 세고 280이 상한이라, 110자면 이미 220이다. 링크가 23을 더 먹는다.
+  한 호흡에 읽히는 한두 문장. 설명하지 말고 가장 날카로운 한 가지만 남겨라.
+  해시태그는 쓰지 마. 링크는 넣지 마 (자동으로 붙는다).
+  마크다운 금지.`,
+
+  thread: `- thread: 한국어 300~380자. Threads는 500자가 상한이고 뒤에 링크가 붙는다.
+  X보다 길게 쓸 수 있으니 왜 그런지까지 한 겹 더 들어가라.
+  혼잣말에 가까운 구어체. 2~3문장마다 줄을 바꿔 모바일에서 읽히게 한다.
+  링크는 넣지 마 (자동으로 붙는다). 마크다운 금지.`,
+
+  linkedin: `- linkedin: 한국어 700자 이상 ${PLATFORM_LIMITS.linkedin}자 이하. 전문적인 톤.
+  펼치기 전에는 앞 두세 줄만 보인다. 거기서 읽을 이유가 서야 하므로
+  배경 설명으로 시작하지 말고 첫 줄에 핵심이나 질문을 둔다.
+  아래 구조를 지켜라:
   1) 서론: 문제 제기 또는 공감 유도 (1~2문장)
   2) 본론: 핵심 메시지와 인사이트 (2~3문장)
-  3) 불릿: ✔ 형식으로 핵심 포인트 3개 내외 (각 포인트는 굵은 키워드 + 설명)
+  3) 불릿: ✔ 로 시작하는 핵심 포인트 3개 내외 (각 포인트는 키워드 + 설명)
   4) 마무리: 독자 행동 유도 또는 인사이트 정리 (1~2문장)
-  (링크는 포함하지 마. 자동으로 추가됨)`,
-  geekNews: `- geekNews: 1000자 이상 ${PLATFORM_LIMITS.geekNews}자 이하. IT 커뮤니티 대상, 기술적 관점 강조, 핵심 기술/수치 포함. 주요 내용은 반드시 bullet(•) 형식으로 표현.`,
+  링크는 넣지 마 (자동으로 붙는다). 링크드인은 마크다운을 해석하지 않으니
+  **굵게** 같은 표기 대신 줄바꿈과 ✔ 로 구조를 만든다.`,
+
+  // 긱뉴스는 운영 기준이 분명하다 (news.hada.io/guidelines).
+  // 마크다운(CommonMark)을 지원하므로 여기만 허용한다.
+  geekNews: `- geekNews: 한국어 1000자 이상 ${PLATFORM_LIMITS.geekNews}자 이하.
+  긱뉴스는 IT에 지적 호기심이 있는 사람들이 읽는 곳이고, 등록 기준이 까다롭다.
+  · 원글을 "소개"하지 말고 원글의 내용을 직접 요약해라. 읽는 사람이 본문만 보고도
+    무엇을 다룬 글인지, 어떤 주장과 근거가 있는지 알 수 있어야 한다
+  · 핵심 기술명, 수치, 버전, 비교 대상처럼 확인 가능한 사실을 남겨라.
+    원문에 없는 수치나 비교는 절대 만들지 마라
+  · 주요 내용은 불릿으로 정리한다. 마크다운을 지원하므로 - 목록과 ## 소제목을 써도 된다
+  · 클릭을 유도하는 표현, 과장, 홍보 문구를 쓰지 마라. 모더레이터가 편집하거나 지운다
+  · 정치·종교·사건사고·스포츠로 흐르지 마라. 기술적 영향과 구현 관점에 머물러라
+  링크는 넣지 마 (자동으로 붙는다).`,
 };
 
 const SUMMARY_PROMPT = (title: string, content: string, platforms: JsonPlatform[]) => `
@@ -72,7 +118,7 @@ ${content}
 각 플랫폼 요약 요건:
 ${platforms.map((p) => PLATFORM_INSTRUCTIONS[p]).join('\n')}
 
-**, __, ## 같은 마크다운 문법은 절대 사용하지 마. 줄바꿈이 필요하면 실제 줄바꿈을 사용해.
+마크다운 허용 여부는 플랫폼마다 다르니 위 요건을 따라라. 줄바꿈은 실제 줄바꿈을 쓴다.
 
 반드시 아래 JSON 형식으로만 응답해 (다른 텍스트 없이):
 {
@@ -641,14 +687,17 @@ export async function summarizeUrl(
         if (typeof parsed[key] !== 'string') {
           throw new Error('AI가 올바른 형식으로 응답하지 않았습니다. 다시 시도해주세요.');
         }
-        summaries[key] = stripMarkdown(parsed[key]!);
+        // 긱뉴스만 마크다운을 렌더링한다 (CommonMark). 나머지는 글자로 보인다
+        summaries[key] = key === 'geekNews'
+          ? parsed[key]!.replace(/\\n/g, '\n').trim()
+          : stripMarkdown(parsed[key]!);
       }
 
-      // 글자 수 초과 시 문장 단위로 잘라내기
+      // 길이 초과 시 문장 단위로 잘라내기.
+      // 뒤에 붙는 링크 자리를 미리 빼둬야 최종 결과가 상한을 넘지 않는다
       for (const key of textPlatforms) {
-        if (summaries[key]!.length > PLATFORM_LIMITS[key]) {
-          summaries[key] = truncateAtSentence(summaries[key]!, PLATFORM_LIMITS[key]);
-        }
+        const budget = PLATFORM_LIMITS[key] - linkCost(key, url);
+        summaries[key] = truncateForPlatform(key, summaries[key]!, budget);
       }
 
       // 원문 링크 추가
@@ -844,20 +893,22 @@ export async function regenerateSummary(
     const modifier = REGENERATE_INSTRUCTIONS[mode];
     if (!modifier) return { error: '알 수 없는 요청입니다.' };
 
-    const limit = PLATFORM_LIMITS[platform];
+    const budget = PLATFORM_LIMITS[platform] - linkCost(platform, url);
 
     const prompt = `
-다음 글을 ${PLATFORM_INSTRUCTIONS[platform].replace(/^- \w+: /, '')} 형식에 맞춰 한국어로 다시 요약해줘.
+다음 글을 한국어로 다시 요약해줘.
 
 제목: ${source.title}
 
 본문:
 ${source.content}
 
+요건:
+${PLATFORM_INSTRUCTIONS[platform].replace(/^- \w+: /, '')}
+
 추가 지시: ${modifier}
 
-반드시 ${limit}자 이하로 쓰고, 한국어 맞춤법과 띄어쓰기를 지켜줘.
-**, __, ## 같은 마크다운 문법은 절대 쓰지 마. 줄바꿈이 필요하면 실제 줄바꿈을 써.
+한국어 맞춤법과 띄어쓰기를 지켜줘. 줄바꿈이 필요하면 실제 줄바꿈을 써.
 원문 링크는 넣지 마. 자동으로 붙는다.
 
 요약문만 출력해. 다른 설명이나 따옴표 없이.
@@ -865,9 +916,11 @@ ${source.content}
 
     const result = await generateText({ model, prompt });
 
-    let text = stripMarkdown(result.text);
+    let text = platform === 'geekNews'
+      ? result.text.replace(/\\n/g, '\n').trim()
+      : stripMarkdown(result.text);
     if (!text) return { error: 'AI가 빈 응답을 반환했습니다. 다시 시도해주세요.' };
-    if (text.length > limit) text = truncateAtSentence(text, limit);
+    text = truncateForPlatform(platform, text, budget);
 
     return { text: withSourceLink(platform, text, url) };
   } catch (err: unknown) {
