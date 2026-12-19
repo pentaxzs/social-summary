@@ -565,17 +565,39 @@ image_prompt  이 장에 들어갈 그림을 영어로 묘사합니다
 - 자연스러운 한국어. 번역 말투나 과장된 수식어는 피합니다
 - 마지막 장은 읽은 사람이 무엇을 하면 되는지로 닫습니다
 
+[장마다 달라야 합니다 — 가장 중요]
+${slideCount}장은 각각 다른 이야기를 합니다.
+badge, headline, body, image_prompt 가 장마다 모두 달라야 합니다.
+같은 문장을 다시 쓰거나, 말만 바꿔 같은 내용을 반복하면 안 됩니다.
+1번을 쓰고 나서 2번을 쓸 때는 "1번에서 하지 않은 이야기가 무엇인가"를 먼저 생각하세요.
+
 [JSON 출력 — JSON만 반환, 다른 텍스트 없이]
+아래는 모양을 보여주는 예시입니다. 내용은 가져다 쓰지 말고,
+반드시 위에 준 원문에서 뽑아 새로 쓰세요.
 {
   "title": "전체 제목",
   "series": "시리즈 한 줄",
   "slides": [
     {
       "slide_number": 1,
-      "badge": "PINK TEAM · 지휘관 피클",
-      "headline": "피클을 *지휘관*으로\\nAI 팀을 꾸렸습니다",
-      "body": "클로드·GPT·코덱스까지\\n한 방에 모은 1인 AI 사단",
-      "image_prompt": "a small green mascot wearing a captain hat pointing at a laptop"
+      "badge": "큰 구분 · 작은 구분",
+      "headline": "첫 장 훅 첫 줄\\n*강조*가 들어간 둘째 줄",
+      "body": "훅을 풀어주는 설명 첫 줄\\n둘째 줄",
+      "image_prompt": "a concrete scene for slide one"
+    },
+    {
+      "slide_number": 2,
+      "badge": "1번과 다른 구분 · 다른 말",
+      "headline": "1번과 다른 본론\\n*다른 강조*가 들어간 줄",
+      "body": "1번에서 하지 않은 이야기\\n둘째 줄",
+      "image_prompt": "a different scene, not the one from slide one"
+    },
+    {
+      "slide_number": 3,
+      "badge": "또 다른 구분 · 또 다른 말",
+      "headline": "마무리와 행동 유도\\n*또 다른 강조*",
+      "body": "읽은 사람이 무엇을 하면 되는지\\n둘째 줄",
+      "image_prompt": "a third scene, different again"
     }
   ],
   "caption": "해시태그 포함 270~330자 캡션"
@@ -1148,6 +1170,12 @@ function parsePhoto2(
 
   if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) {
     return { error: 'AI가 카드를 만들지 못했습니다. 다시 시도해주세요' };
+  }
+
+  // 같은 장을 여러 번 내놓는 일이 있다. 조용히 넘기면 왜 다 똑같은지 알 길이 없다
+  const heads = parsed.slides.map((s) => (s.headline || '').trim());
+  if (heads.length > 1 && new Set(heads).size === 1) {
+    return { error: '모든 장의 내용이 같게 나왔습니다. 다시 생성을 눌러주세요' };
   }
 
   return {
