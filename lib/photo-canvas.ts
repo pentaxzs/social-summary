@@ -290,7 +290,7 @@ export function drawPhotoText(
 
 export const PROFILE = {
   handle: 'Makers Note',
-  name: '5명의 실무진 이야기',
+  name: '5명의 IT 실무진 이야기',
   /** public/ 에 넣은 프로필 이미지. 없으면 핸들 첫 글자로 대체한다 */
   avatar: '/profile.png',
 };
