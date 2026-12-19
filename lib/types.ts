@@ -81,6 +81,8 @@ export interface PlatformSummaries {
   reddit: string;
   /** 직장인 대상 장문. 공감으로 열고 인사이트로 닫는다 */
   remember: string;
+  /** 커뮤니티. 존댓말과 본문 요약이 규칙으로 걸려 있다 */
+  clien: string;
 }
 
 export type TextPlatform = keyof PlatformSummaries;
@@ -156,7 +158,7 @@ export interface SummarizeError {
 }
 
 export const ALL_PLATFORMS: Platform[] = [
-  'twitter', 'thread', 'linkedin', 'geekNews', 'remember', 'reddit', 'instagram', 'instagramPhoto',
+  'twitter', 'thread', 'linkedin', 'geekNews', 'remember', 'clien', 'reddit', 'instagram', 'instagramPhoto',
 ];
 
 /**
@@ -174,7 +176,7 @@ export const TEXT_PLATFORMS: TextPlatform[] = ALL_PLATFORMS.filter(
  * 전체 글자 수를 상한과 나란히 두면 지켜야 할 기준처럼 보인다.
  */
 export const SHOWS_CHAR_LIMIT = (p: TextPlatform): boolean =>
-  p !== 'reddit' && p !== 'remember';
+  p !== 'reddit' && p !== 'remember' && p !== 'clien';
 
 export const PLATFORM_LABELS_ALL: Record<Platform, string> = {
   twitter: '𝕏 Twitter',
@@ -185,6 +187,7 @@ export const PLATFORM_LABELS_ALL: Record<Platform, string> = {
   instagramPhoto: '🖼️ Instagram w/photo',
   reddit: '👽 Reddit',
   remember: '💼 리멤버',
+  clien: '🧃 클리앙',
 };
 
 export type SummarizeResponse = SummarizeResult | SummarizeError;
@@ -208,6 +211,8 @@ export const PLATFORM_LIMITS: Record<keyof PlatformSummaries, number> = {
   // 게시글 본문은 800~1,500자지만 제목 후보와 확인용 메모가 함께 나온다.
   // 자르기 위한 기준이 아니라 터무니없이 길 때만 걸리는 상한이다
   remember: 7000,
+  // 본문은 1,000~2,000자지만 제목과 확인용 메모가 함께 나온다
+  clien: 8000,
 } as const;
 
 export const PLATFORM_LABELS: Record<keyof PlatformSummaries, string> = {
@@ -217,6 +222,7 @@ export const PLATFORM_LABELS: Record<keyof PlatformSummaries, string> = {
   geekNews: '🤓 Geek News',
   reddit: '👽 Reddit',
   remember: '💼 리멤버',
+  clien: '🧃 클리앙',
 };
 
 export const PLATFORM_META: Record<Platform, PlatformMeta> = {
@@ -225,7 +231,8 @@ export const PLATFORM_META: Record<Platform, PlatformMeta> = {
   linkedin:       { no: '03', label: 'LinkedIn',   color: '#1b3a55' },
   geekNews:       { no: '04', label: 'Geek News',  color: '#7a3d12' },
   remember:       { no: '05', label: '리멤버',      color: '#1f5e4a' },
-  reddit:         { no: '06', label: 'Reddit',     color: '#9c3416' },
-  instagram:      { no: '07', label: 'Instagram',  color: '#6e1b33' },
-  instagramPhoto: { no: '08', label: '사진 카드',   color: '#6e1b33' },
+  clien:          { no: '06', label: '클리앙',      color: '#2f4858' },
+  reddit:         { no: '07', label: 'Reddit',     color: '#9c3416' },
+  instagram:      { no: '08', label: 'Instagram',  color: '#6e1b33' },
+  instagramPhoto: { no: '09', label: '사진 카드',   color: '#6e1b33' },
 };

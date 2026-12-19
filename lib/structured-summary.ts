@@ -23,6 +23,11 @@ const SHAPES: Partial<Record<TextPlatform, Shape>> = {
     postHeader: 'POST',
     stops: ['LINKS', 'WHAT CHANGED', 'NOTICE', '---'],
   },
+  clien: {
+    titleHeader: '제목',
+    postHeader: '본문',
+    stops: ['---', '확인할 점'],
+  },
   remember: {
     titleHeader: '제목',
     postHeader: '게시글',

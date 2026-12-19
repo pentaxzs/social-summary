@@ -47,7 +47,7 @@ function createModel(provider: Provider, apiKey: string) {
 }
 
 /** 한 번의 JSON 호출로 함께 만드는 한국어 플랫폼들. Reddit 은 여기 끼지 않는다 */
-type JsonPlatform = Exclude<TextPlatform, 'reddit' | 'remember'>;
+type JsonPlatform = Exclude<TextPlatform, 'reddit' | 'remember' | 'clien'>;
 
 const PLATFORM_INSTRUCTIONS: Record<JsonPlatform, string> = {
   twitter: `- twitter: 200자 이상 ${PLATFORM_LIMITS.twitter}자 이하. 핵심만 담은 간결하고 임팩트 있는 문장.`,
@@ -226,6 +226,97 @@ const REDDIT_REGENERATE_INSTRUCTIONS: Record<RegenerateMode, string> = {
  * 글쓴이는 오래 프로덕트를 만들어온 사람이지만, 그렇다고 겪지 않은 일을
  * 지어내게 두면 안 된다. 원문에 있는 경험만 그 사람 목소리로 옮긴다.
  */
+/**
+ * 클리앙은 규칙이 느슨한 곳이 아니다. 이 사용자는 두 번 글이 지워졌다 —
+ * 한 번은 "요약글 없는 링크", 한 번은 "경어체 비사용". 그래서 이 둘이
+ * 1순위다. 링크만 던지는 글이 되지 않게 본문이 홀로 서야 하고,
+ * 처음부터 끝까지 존댓말이어야 한다.
+ *
+ * 원문이 본인 뉴스레터라는 점도 문제다. 직접 홍보는 제재 대상이라
+ * 구독 유도나 채널 소개는 넣지 않고, 링크는 출처로만 붙인다.
+ *
+ * 클리앙 편집기는 마크다운을 해석하지 않으므로 리멤버처럼 걷어낸다.
+ */
+const CLIEN_PROMPT = (title: string, content: string, url: string, extra?: string) => `
+아래 원문을 클리앙에 올릴 글로 다시 씁니다. 팁과강좌(Tip & Tech)나 AI당 같은
+게시판에 올라갈, 읽고 나면 뭔가 남는 정보성 글입니다.
+
+원문 제목: ${title}
+원문 주소: ${url}
+
+원문:
+${content}
+
+[반드시 지킬 것 — 어기면 글이 삭제됩니다]
+1. 처음부터 끝까지 존댓말로 씁니다. 해요체나 하십시오체 중 하나로 통일합니다.
+   제목도 마찬가지입니다. "~의 방향", "~하는 법"처럼 명사로 끊는 제목은
+   경어체가 아니라는 지적을 받은 적이 있으니, 제목도 문장으로 맺습니다.
+   반말, 음슴체, 초성체(ㅋㅋㅋ, ㅎㅎ, ㅇㅇ)는 쓰지 않습니다.
+2. 본문만 읽어도 내용이 다 전달되어야 합니다. 링크를 눌러야 알 수 있게 쓰면
+   "요약글 없는 링크"로 삭제됩니다. 핵심은 전부 본문에 풀어 씁니다.
+   링크는 맨 아래 출처로 한 줄 덧붙일 뿐입니다.
+3. 홍보처럼 읽히면 안 됩니다. 구독 권유, 채널 소개, 뉴스레터 이름 강조,
+   "더 많은 내용은 여기에" 같은 유도 문구를 넣지 않습니다.
+   원문이 글쓴이 본인의 것이더라도 자랑하거나 알리는 투로 쓰지 않습니다.
+
+[클리앙에서 조심할 것]
+- 특정 회원을 지칭해 인사하거나 사적인 대화를 거는 친목 표현을 넣지 않습니다
+- 성별·지역·세대·종교 등 어떤 집단도 비하하거나 싸잡지 않습니다
+- 특정 인물이나 회사를 조롱하거나 과하게 몰아세우지 않습니다
+- 단정적인 주장보다 "제 경험으로는", "저는 이렇게 봤습니다" 같은 여지를 둡니다
+
+[제목]
+- 말머리를 앞에 붙입니다. 정보성이면 [정보], 직접 써보고 쓰는 글이면 [후기],
+  방법을 알려주는 글이면 [팁] 이 자연스럽습니다
+- 말머리 뒤에는 무슨 글인지 바로 보이는 제목을 둡니다. 낚시 제목은 쓰지 않습니다
+- 제목 한 줄만 내놓습니다. 후보를 늘어놓지 않습니다
+
+[본문]
+- "안녕하세요"로 짧게 열고 바로 본론으로 들어갑니다. 긴 자기소개는 넣지 않습니다
+- 무슨 이야기를 할 글인지 첫 두세 문장 안에 밝힙니다
+- 원문에서 가져온 핵심을 빠짐없이 풀어 씁니다. 왜 그런지, 무엇이 달라지는지까지
+- 정리할 것이 여럿이면 목록으로 묶되, 기호는 가운뎃점(·)을 씁니다
+- 글쓴이가 실제로 겪거나 본 것이 원문에 있으면 살립니다. 없는 경험은 지어내지 않습니다
+- 맨 아래에 "원문: <주소>" 한 줄로 출처를 밝히고 끝냅니다
+
+[분량과 읽기 편함]
+- 본문은 공백 포함 1,000~2,000자입니다
+- 두세 문장마다 줄을 바꿉니다. 모바일에서 읽는 사람이 많습니다
+- 문단 사이를 비워 둡니다
+- 전문 용어는 처음 나올 때 한 번 풀어 줍니다
+
+[마크다운을 쓰지 마라]
+클리앙 편집기는 마크다운을 해석하지 않습니다. **굵게**, ##제목, *기울임*,
+\`코드\`, [링크](주소) 같은 표기는 그대로 글자로 보입니다. 강조는 문장으로 하고,
+링크는 주소를 그대로 적습니다.${extra ? `
+
+[이번에는]
+${extra}` : ''}
+
+[출력 형식]
+아래 순서와 머리글 그대로, 다른 말 없이 한국어로 답합니다. 마크다운은 쓰지 않습니다.
+제목과 본문이 그대로 올라가는 부분이고, 경계선 아래 한 덩어리만 참고용입니다.
+
+제목
+<말머리를 포함한 제목 한 줄>
+
+본문
+<수정 없이 바로 올릴 수 있는 완성된 글. 맨 아래 줄에 "원문: 주소">
+
+--- 여기부터는 올리기 전 확인용입니다. 글에는 넣지 마세요 ---
+
+확인할 점
+<규칙에 걸릴 만한 곳을 짚습니다. 존댓말이 흔들린 문장, 본문만으로 부족한 대목,
+홍보처럼 읽힐 표현, 원문이 뒷받침하지 않는 주장. 없으면 "없음"이라고만 씁니다>
+`.trim();
+
+/** 클리앙도 한국어라 기존 한국어 지시를 그대로 쓴다 */
+const CLIEN_REGENERATE_INSTRUCTIONS: Record<RegenerateMode, string> = {
+  regenerate: '같은 원문을 다른 각도에서 새로 씁니다. 도입도 구성도 문장도 앞 결과와 겹치지 않게 합니다.',
+  shorter: '본문을 800~1,000자로 줄입니다. 문장을 압축하지 말고 덜 중요한 대목을 덜어냅니다. 존댓말과 본문 요약 원칙은 그대로 지킵니다.',
+  ...Object.fromEntries(TONES.map((t) => [t.key, `${t.instruction} 다만 존댓말은 반드시 유지합니다.`])),
+} as Record<RegenerateMode, string>;
+
 const REMEMBER_PROMPT = (title: string, content: string, url: string, extra?: string) => `
 당신은 메이커스노트를 쓰는 사람이다. 오래 프로덕트를 만들고 조직을 이끌어왔고,
 이제 그 경험을 리멤버의 직장인 독자에게 풀어 쓴다.
@@ -508,9 +599,10 @@ export async function summarizeUrl(
     const includeInstagramPhoto = selectedPlatforms.includes('instagramPhoto');
     const includeReddit = selectedPlatforms.includes('reddit');
     const includeRemember = selectedPlatforms.includes('remember');
+    const includeClien = selectedPlatforms.includes('clien');
 
     // 선택된 플랫폼만 병렬 호출
-    const [textResult, instaResult, instaPhotoTextResult, redditResult, rememberResult] =
+    const [textResult, instaResult, instaPhotoTextResult, redditResult, rememberResult, clienResult] =
       await Promise.allSettled([
       textPlatforms.length > 0
         ? generateText({ model, prompt: SUMMARY_PROMPT(title, content, textPlatforms) })
@@ -526,6 +618,9 @@ export async function summarizeUrl(
         : Promise.resolve(null),
       includeRemember
         ? generateText({ model, prompt: REMEMBER_PROMPT(title, content, url) })
+        : Promise.resolve(null),
+      includeClien
+        ? generateText({ model, prompt: CLIEN_PROMPT(title, content, url) })
         : Promise.resolve(null),
     ]);
 
@@ -585,6 +680,19 @@ export async function summarizeUrl(
       } else if (rememberResult.value) {
         const text = stripMarkdownStrict(rememberResult.value.text);
         if (text) summaries.remember = text;
+      }
+    }
+
+    // 클리앙 — 리멤버와 같은 이유로 자르거나 링크를 덧붙이지 않는다
+    if (includeClien) {
+      if (clienResult.status === 'rejected') {
+        if (textPlatforms.length === 0 && !includeInstagram && !includeInstagramPhoto
+          && !includeReddit && !includeRemember) {
+          throw clienResult.reason;
+        }
+      } else if (clienResult.value) {
+        const text = stripMarkdownStrict(clienResult.value.text);
+        if (text) summaries.clien = text;
       }
     }
 
@@ -715,6 +823,18 @@ export async function regenerateSummary(
       const result = await generateText({
         model,
         prompt: REMEMBER_PROMPT(source.title, source.content, url, extra),
+      });
+      const text = stripMarkdownStrict(result.text);
+      if (!text) return { error: 'AI가 빈 응답을 반환했습니다. 다시 시도해주세요.' };
+      return { text };
+    }
+
+    if (platform === 'clien') {
+      const extra = CLIEN_REGENERATE_INSTRUCTIONS[mode];
+      if (!extra) return { error: '알 수 없는 요청입니다.' };
+      const result = await generateText({
+        model,
+        prompt: CLIEN_PROMPT(source.title, source.content, url, extra),
       });
       const text = stripMarkdownStrict(result.text);
       if (!text) return { error: 'AI가 빈 응답을 반환했습니다. 다시 시도해주세요.' };
