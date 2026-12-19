@@ -421,6 +421,8 @@ export default function Home() {
         setSummaries(result.summaries ?? null);
         setInstagramPost(result.instagramPost ?? null);
         setInstagramPhotoPost(result.instagramPhotoPost ?? null);
+        setPhoto2Post(result.instagramPhoto2Post ?? null);
+        setPhoto2Error(result.photo2Error ?? null);
         setSource(result.source ?? null);
         setSourceUrl(submittedUrl);
 

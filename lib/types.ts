@@ -189,6 +189,7 @@ export interface SummarizeError {
   instagramPost?: never;
   instagramPhotoPost?: never;
   instagramPhoto2Post?: never;
+  photo2Error?: never;
   source?: never;
   error: string;
 }
