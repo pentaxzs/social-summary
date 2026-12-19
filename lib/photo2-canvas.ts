@@ -1,0 +1,269 @@
+/**
+ * 사진 카드 #2 렌더.
+ *
+ * #1 과 다른 점이 많아 코드를 섞지 않았다.
+ * · 1080×1350 세로 (4:5). #1 은 정사각이다
+ * · 사진이 전체 폭을 쓰지 않고 둥근 모서리 카드로 여백 안에 들어간다
+ * · 글이 사진 위에 온다. #1 은 사진이 위다
+ * · 장마다 배경 톤과 강조색이 돌아간다
+ * · 마무리 장을 따로 붙이지 않는다. 마지막 장이 곧 마무리다
+ */
+import { PHOTO_HEAD_FONT, PHOTO_BODY_FONT } from '@/lib/fonts';
+import { parseHeadline, stripEmphasis, TextRun } from '@/lib/handwriting';
+
+export const W = 1080;
+export const H = 1350;
+export const PAD = 72;
+const TEXT_W = W - PAD * 2;
+
+export const INK = '#15171a';
+export const INK_SOFT = '#5b6168';
+export const INK_FAINT = '#9aa1a8';
+
+/* ─── 색 ─── */
+
+/** 강조색을 흰색에 섞어 아주 옅은 배경 톤을 만든다 */
+export function tintOf(hex: string, amount = 0.07): string {
+  const n = hex.replace('#', '');
+  const r = parseInt(n.slice(0, 2), 16);
+  const g = parseInt(n.slice(2, 4), 16);
+  const b = parseInt(n.slice(4, 6), 16);
+  const mix = (c: number) => Math.round(255 - (255 - c) * amount);
+  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+}
+
+/* ─── 글자 ─── */
+
+function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const out: string[] = [];
+  for (const para of text.replace(/\\n/g, '\n').split('\n')) {
+    if (!para.trim()) continue;
+    let line = '';
+    for (const word of para.trim().split(/\s+/)) {
+      const probe = line ? `${line} ${word}` : word;
+      if (ctx.measureText(probe).width <= maxWidth) { line = probe; continue; }
+      if (line) out.push(line);
+      line = word;
+    }
+    if (line) out.push(line);
+  }
+  return out;
+}
+
+interface EmChar { ch: string; em: boolean }
+
+/** 강조 표시를 글자마다 들고 다니며 줄을 나눈다 */
+function wrapEm(
+  ctx: CanvasRenderingContext2D,
+  runs: TextRun[][],
+  maxWidth: number,
+): EmChar[][] {
+  const out: EmChar[][] = [];
+  for (const lineRuns of runs) {
+    const chars: EmChar[] = [];
+    for (const run of lineRuns) for (const ch of run.text) chars.push({ ch, em: run.emphasis });
+
+    let line: EmChar[] = [];
+    let width = 0;
+    let lastSpace = -1;
+    for (const c of chars) {
+      const w = ctx.measureText(c.ch).width;
+      if (width + w > maxWidth && line.length) {
+        if (lastSpace > 0) {
+          out.push(line.slice(0, lastSpace));
+          line = line.slice(lastSpace + 1);
+          width = line.reduce((a, x) => a + ctx.measureText(x.ch).width, 0);
+        } else {
+          out.push(line); line = []; width = 0;
+        }
+        lastSpace = -1;
+      }
+      if (c.ch === ' ') lastSpace = line.length;
+      line.push(c);
+      width += w;
+    }
+    if (line.length) out.push(line);
+  }
+  return out;
+}
+
+function roundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number, y: number, w: number, h: number, r: number,
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/* ─── 조각들 ─── */
+
+/** 좌상단 알약 배지 */
+function drawBadge(ctx: CanvasRenderingContext2D, text: string, accent: string, y: number): number {
+  const size = 26;
+  const h = 56;
+  ctx.font = `${size}px "${PHOTO_HEAD_FONT}"`;
+  const w = ctx.measureText(text).width + 64;
+
+  ctx.save();
+  roundRectPath(ctx, PAD, y, w, h, h / 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = accent;
+  ctx.globalAlpha = 0.35;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = accent;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, PAD + 32, y + h / 2 + 1);
+  ctx.textBaseline = 'alphabetic';
+  return h;
+}
+
+/** 우상단 01 / 04 */
+function drawCount(ctx: CanvasRenderingContext2D, index: number, total: number, y: number) {
+  ctx.font = `26px "${PHOTO_HEAD_FONT}"`;
+  ctx.fillStyle = INK_FAINT;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`,
+    W - PAD, y + 28);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+}
+
+/** 우하단 점 페이지네이션. 지금 장만 길쭉하다 */
+function drawDots(ctx: CanvasRenderingContext2D, index: number, total: number, cy: number, accent: string) {
+  const r = 7;
+  const gap = 14;
+  const wide = 34;
+  const widths = Array.from({ length: total }, (_, i) => (i === index ? wide : r * 2));
+  const totalW = widths.reduce((a, b) => a + b, 0) + gap * (total - 1);
+
+  let x = W - PAD - totalW;
+  widths.forEach((w, i) => {
+    ctx.beginPath();
+    roundRectPath(ctx, x, cy - r, w, r * 2, r);
+    ctx.fillStyle = i === index ? accent : 'rgba(21,23,26,0.14)';
+    ctx.fill();
+    x += w + gap;
+  });
+}
+
+/** 둥근 모서리 사진. 없으면 톤으로 채운다 */
+function drawPhoto(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement | null,
+  accent: string,
+  y: number,
+  h: number,
+) {
+  const x = PAD;
+  const w = TEXT_W;
+  const r = 26;
+
+  ctx.save();
+  roundRectPath(ctx, x, y, w, h, r);
+  ctx.clip();
+  if (img) {
+    const scale = Math.max(w / img.width, h / img.height);
+    const dw = img.width * scale;
+    const dh = img.height * scale;
+    ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  } else {
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.16;
+    ctx.fillRect(x, y, w, h);
+  }
+  ctx.restore();
+
+  // 흐린 테두리 한 겹 — 밝은 사진이 배경에 녹지 않게 한다
+  ctx.save();
+  roundRectPath(ctx, x, y, w, h, r);
+  ctx.strokeStyle = 'rgba(21,23,26,0.06)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* ─── 한 장 ─── */
+
+export interface Photo2Draw {
+  badge: string;
+  headline: string;
+  body: string;
+  series: string;
+  index: number;
+  total: number;
+  accent: string;
+  image: HTMLImageElement | null;
+}
+
+export function drawPhoto2(ctx: CanvasRenderingContext2D, o: Photo2Draw) {
+  const HEAD = 62;
+  const BODY = 32;
+
+  ctx.fillStyle = tintOf(o.accent);
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+
+  const top = PAD;
+  drawCount(ctx, o.index, o.total, top);
+  const badgeH = drawBadge(ctx, o.badge, o.accent, top);
+
+  // 헤드라인
+  let y = top + badgeH + 46;
+  const runs = parseHeadline(o.headline.replace(/\\n/g, '\n'));
+  ctx.font = `${HEAD}px "${PHOTO_HEAD_FONT}"`;
+  const headLines = wrapEm(ctx, runs, TEXT_W);
+  for (const line of headLines) {
+    let x = PAD;
+    for (const c of line) {
+      ctx.fillStyle = c.em ? o.accent : INK;
+      ctx.fillText(c.ch, x, y + HEAD);
+      x += ctx.measureText(c.ch).width;
+    }
+    y += HEAD * 1.3;
+  }
+
+  // 보조 설명
+  y += 22;
+  ctx.font = `${BODY}px "${PHOTO_BODY_FONT}"`;
+  ctx.fillStyle = INK_SOFT;
+  const bodyLines = o.body ? wrap(ctx, o.body, TEXT_W) : [];
+  for (const line of bodyLines) {
+    ctx.fillText(line, PAD, y + BODY);
+    y += BODY * 1.5;
+  }
+
+  // 사진 — 글이 끝난 자리부터 바닥 줄까지 채운다
+  const footerY = H - PAD - 10;
+  const photoTop = y + 40;
+  const photoH = footerY - 54 - photoTop;
+  drawPhoto(ctx, o.image, o.accent, photoTop, Math.max(180, photoH));
+
+  // 바닥 줄
+  ctx.font = `26px "${PHOTO_BODY_FONT}"`;
+  ctx.fillStyle = INK_FAINT;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(o.series, PAD, footerY);
+  ctx.textBaseline = 'alphabetic';
+  drawDots(ctx, o.index, o.total, footerY, o.accent);
+}
+
+/** 미리보기가 쓰는 한 줄 요약 (배지에 들어갈 글자가 너무 길면 줄인다) */
+export function trimBadge(text: string): string {
+  const t = text.trim();
+  return t.length <= 24 ? t : `${t.slice(0, 23)}…`;
+}
+
+export { stripEmphasis };

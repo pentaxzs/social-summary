@@ -330,6 +330,50 @@ export async function assignImagesToSlides(
   return imageUrls;
 }
 
+/**
+ * 사진 카드 #2 의 그림 결. 장마다 따로 만들어도 한 벌처럼 보여야 해서
+ * 스타일은 코드가 고정하고, 모델에게는 무엇을 그릴지만 쓰게 한다.
+ */
+const PHOTO2_STYLE =
+  '3D claymation illustration, soft matte clay surfaces, rounded friendly shapes, '
+  + 'gentle studio lighting, soft shadows, pastel background, centered composition, '
+  + 'wide landscape frame. Absolutely no text, letters, numbers, logos or UI in the frame.';
+
+/**
+ * 장마다 그림을 하나씩 만든다. Unsplash 는 쓰지 않는다 —
+ * 글에 딱 맞는 사진을 스톡에서 찾는 건 거의 안 되는 일이다.
+ *
+ * 한 장씩 차례로 만들면 넉 장에 수 분이 걸려 서버 실행 시간에 걸린다.
+ * 동시에 요청해서 가장 느린 한 장만큼만 기다린다.
+ */
+export async function generateDeckImages(
+  prompts: string[],
+  openaiKey: string,
+): Promise<string[]> {
+  const specs = (await availableImageSpecs(openaiKey)) ?? IMAGE_PREFERENCE;
+  if (specs.length === 0) return prompts.map(() => '');
+
+  const results = await Promise.all(
+    prompts.map(async (prompt) => {
+      if (!prompt.trim()) return '';
+      const out = await generateImageWithGPT(`${prompt.trim()} ${PHOTO2_STYLE}`, openaiKey, specs);
+      if (!out.url) console.error(`[photo2] ${out.error}`);
+      return out.url ?? '';
+    }),
+  );
+  return results;
+}
+
+/** 사진 카드 #2 한 장만 다시 그린다 */
+export async function regenerateDeckImage(
+  prompt: string,
+  openaiKey?: string,
+): Promise<{ url: string | null; error?: string }> {
+  if (!openaiKey) return { url: null, error: 'OpenAI 키가 없습니다' };
+  if (!prompt.trim()) return { url: null, error: '이 장에는 그림 설명이 없습니다' };
+  return generateImageWithGPT(`${prompt.trim()} ${PHOTO2_STYLE}`, openaiKey);
+}
+
 function photoPrompt(headline: string): string {
   return `A single editorial photograph for a magazine spread about: "${headline.replace(/\\n/g, ' ')}". Documentary style, natural light, shallow depth of field, muted colours. One clear subject, generous empty space. Absolutely no text, letters, numbers, logos or UI in the frame.`;
 }

@@ -86,7 +86,7 @@ export interface PlatformSummaries {
 }
 
 export type TextPlatform = keyof PlatformSummaries;
-export type Platform = TextPlatform | 'instagram' | 'instagramPhoto';
+export type Platform = TextPlatform | 'instagram' | 'instagramPhoto' | 'instagramPhoto2';
 
 export type InstagramSlideLayout = 'cover' | 'content' | 'stat' | 'outro';
 
@@ -128,6 +128,28 @@ export interface InstagramPhotoSlide extends InstagramSlide {
   image_url: string;
 }
 
+/** 사진 카드 #2 의 한 장 */
+export interface Photo2Slide {
+  slide_number: number;
+  /** 좌상단 알약 배지. "PINK TEAM · 지휘관 피클" 처럼 두 토막 */
+  badge: string;
+  /** 두 줄. 강조할 구간을 *별표* 로 감싼다 */
+  headline: string;
+  /** 두 줄 내외의 보조 설명 */
+  body: string;
+  /** 이 장에 그릴 그림을 만들 때 쓸 영문 묘사 */
+  image_prompt: string;
+  image_url: string;
+}
+
+export interface InstagramPhoto2Post {
+  title: string;
+  /** 모든 장 아래에 같이 깔리는 시리즈 한 줄 */
+  series: string;
+  slides: Photo2Slide[];
+  caption: string;
+}
+
 export interface InstagramPhotoPost {
   title: string;
   slides: InstagramPhotoSlide[];
@@ -145,6 +167,7 @@ export interface SummarizeResult {
   summaries: Partial<PlatformSummaries>;
   instagramPost: InstagramPost | null;
   instagramPhotoPost: InstagramPhotoPost | null;
+  instagramPhoto2Post: InstagramPhoto2Post | null;
   source: SourceDoc;
   error?: never;
 }
@@ -153,12 +176,14 @@ export interface SummarizeError {
   summaries?: never;
   instagramPost?: never;
   instagramPhotoPost?: never;
+  instagramPhoto2Post?: never;
   source?: never;
   error: string;
 }
 
 export const ALL_PLATFORMS: Platform[] = [
-  'twitter', 'thread', 'linkedin', 'geekNews', 'remember', 'clien', 'reddit', 'instagram', 'instagramPhoto',
+  'twitter', 'thread', 'linkedin', 'geekNews', 'remember', 'clien', 'reddit',
+  'instagram', 'instagramPhoto', 'instagramPhoto2',
 ];
 
 /**
@@ -184,7 +209,8 @@ export const PLATFORM_LABELS_ALL: Record<Platform, string> = {
   linkedin: '💼 LinkedIn',
   geekNews: '🤓 Geek News',
   instagram: '📸 Instagram',
-  instagramPhoto: '🖼️ Instagram w/photo',
+  instagramPhoto: '🖼️ 사진 카드 #1',
+  instagramPhoto2: '🎨 사진 카드 #2',
   reddit: '👽 Reddit',
   remember: '💼 리멤버',
   clien: '🧃 클리앙',
@@ -198,6 +224,13 @@ export type SummarizeResponse = SummarizeResult | SummarizeError;
  */
 export const CARD_COUNTS = [5, 6, 7, 8, 9, 10] as const;
 export const DEFAULT_CARD_COUNT = 8;
+
+/**
+ * 사진 카드 #2 는 장당 이미지를 생성해야 해서 길게 끌고 갈 이유가 없다.
+ * 마무리 장을 따로 붙이지 않고, 고른 수가 그대로 전체 장수다.
+ */
+export const CARD2_COUNTS = [3, 4, 5] as const;
+export const DEFAULT_CARD2_COUNT = 4;
 
 export const PLATFORM_LIMITS: Record<keyof PlatformSummaries, number> = {
   // X 는 글자가 아니라 가중치로 센다 (한글·이모지 2, URL 23). lib/platform-length.ts 참고
@@ -234,6 +267,7 @@ export const PLATFORM_META: Record<Platform, PlatformMeta> = {
   remember:       { no: '05', label: '리멤버',      color: '#1f5e4a' },
   clien:          { no: '06', label: '클리앙',      color: '#2f4858' },
   reddit:         { no: '07', label: 'Reddit',     color: '#9c3416' },
-  instagram:      { no: '08', label: 'Instagram',  color: '#6e1b33' },
-  instagramPhoto: { no: '09', label: '사진 카드',   color: '#6e1b33' },
+  instagram:       { no: '08', label: 'Instagram',    color: '#6e1b33' },
+  instagramPhoto:  { no: '09', label: '사진 카드 #1', color: '#6e1b33' },
+  instagramPhoto2: { no: '10', label: '사진 카드 #2', color: '#2f5fa8' },
 };

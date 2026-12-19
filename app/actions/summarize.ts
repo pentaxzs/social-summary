@@ -6,7 +6,7 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { extractContent } from '@/lib/extract-content';
 import { platformLength, X_URL_WEIGHT } from '@/lib/platform-length';
-import { assignImagesToSlides } from './image-sources';
+import { assignImagesToSlides, generateDeckImages } from './image-sources';
 import {
   Provider,
   PROVIDERS,
@@ -22,6 +22,9 @@ import {
   PLATFORM_LIMITS,
   CARD_COUNTS,
   DEFAULT_CARD_COUNT,
+  CARD2_COUNTS,
+  DEFAULT_CARD2_COUNT,
+  InstagramPhoto2Post,
   SourceDoc,
 } from '@/lib/types';
 
@@ -472,6 +475,70 @@ const REMEMBER_REGENERATE_INSTRUCTIONS: Record<RegenerateMode, string> = {
   ...Object.fromEntries(TONES.map((t) => [t.key, t.instruction])),
 } as Record<RegenerateMode, string>;
 
+/**
+ * 사진 카드 #2 는 장마다 그림을 새로 만든다. 그래서 글과 함께
+ * "무엇을 그릴지"까지 받아야 한다 (image_prompt).
+ * 스타일은 코드가 붙이므로 모델은 장면만 쓴다.
+ */
+const PHOTO2_PROMPT = (title: string, content: string, slideCount: number) => `
+아래 글을 인스타그램 카드뉴스 ${slideCount}장으로 다시 구성하세요. 한국어로 작성합니다.
+
+제목: ${title}
+
+본문:
+${content}
+
+[장수 — 반드시 ${slideCount}장]
+1번은 훅, 마지막은 마무리와 행동 유도. 중간은 본론입니다.
+핵심을 ${slideCount}장에 나눠 담되, 장수를 채우려고 같은 말을 반복하거나
+원문에 없는 내용을 만들지 마세요.
+
+[한 장의 구성]
+badge     좌상단 알약. "큰 구분 · 작은 구분" 두 토막을 가운뎃점으로 잇습니다
+          최대 20자. 예) "AI TEAM ROOM · 실시간 협업", "1인 다역 · 일요일 실전"
+headline  반드시 2줄. 한 줄 최대 14자. 줄바꿈은 \\n
+          강조할 구간을 *별표*로 감쌉니다. 한 장에 한 군데만
+          예) "복붙 지옥은 끝,\\n*AI끼리 회의실*에서 핑퐁"
+body      2줄. 한 줄 최대 26자. 줄바꿈은 \\n
+          헤드라인을 풀어주는 설명이지 반복이 아닙니다
+image_prompt  이 장에 들어갈 그림을 영어로 묘사합니다
+          글의 내용을 장면으로 바꿉니다. 추상적인 개념이 아니라 눈에 보이는 것
+          스타일(3D, 색감 등)은 쓰지 마세요. 코드가 따로 붙입니다
+          글자나 로고가 들어가는 장면은 묘사하지 마세요
+          장마다 다른 장면이어야 합니다. 같은 구도를 반복하지 마세요
+          예) "a small green mascot wearing a captain hat pointing at a laptop screen,
+               four tiny colourful character figures standing on the desk below"
+
+[series]
+모든 장 아래에 깔리는 시리즈 한 줄. 최대 24자.
+글의 성격을 보여주는 짧은 말입니다. 예) "메이커스노트 · AI 시대의 일하는 법"
+
+[강조 — 중요]
+- headline 에는 *별표*로 감싼 구간이 정확히 하나 있어야 합니다
+- 강조는 2~6자. 그 장에서 가장 핵심이 되는 말을 고릅니다
+- badge, body, series 에는 별표를 쓰지 않습니다
+
+[글투]
+- 자연스러운 한국어. 번역 말투나 과장된 수식어는 피합니다
+- 마지막 장은 읽은 사람이 무엇을 하면 되는지로 닫습니다
+
+[JSON 출력 — JSON만 반환, 다른 텍스트 없이]
+{
+  "title": "전체 제목",
+  "series": "시리즈 한 줄",
+  "slides": [
+    {
+      "slide_number": 1,
+      "badge": "PINK TEAM · 지휘관 피클",
+      "headline": "피클을 *지휘관*으로\\nAI 팀을 꾸렸습니다",
+      "body": "클로드·GPT·코덱스까지\\n한 방에 모은 1인 AI 사단",
+      "image_prompt": "a small green mascot wearing a captain hat pointing at a laptop"
+    }
+  ],
+  "caption": "해시태그 포함 270~330자 캡션"
+}
+`.trim();
+
 const INSTAGRAM_PROMPT = (title: string, content: string, slideCount: number) => `
 당신은 인스타그램 카드뉴스 전문 콘텐츠 기획자입니다.
 아래 기사를 인스타그램 캐러셀 카드뉴스로 변환하세요. 모든 출력은 한국어로 작성합니다.
@@ -629,10 +696,15 @@ export async function summarizeUrl(
   openaiImageKey?: string,
   youtubeKey?: string,
   cardCount?: number,
+  card2Count?: number,
 ): Promise<SummarizeResponse> {
   const deckSlides = ((CARD_COUNTS as readonly number[]).includes(cardCount ?? 0)
     ? cardCount!
     : DEFAULT_CARD_COUNT) - 1;
+  // #2 는 마무리 장을 따로 붙이지 않아 고른 수가 그대로 장수다
+  const deck2Slides = (CARD2_COUNTS as readonly number[]).includes(card2Count ?? 0)
+    ? card2Count!
+    : DEFAULT_CARD2_COUNT;
 
   try {
     const { title, content } = await extractContent(url, youtubeKey);
@@ -646,10 +718,11 @@ export async function summarizeUrl(
     const includeReddit = selectedPlatforms.includes('reddit');
     const includeRemember = selectedPlatforms.includes('remember');
     const includeClien = selectedPlatforms.includes('clien');
+    const includePhoto2 = selectedPlatforms.includes('instagramPhoto2');
 
     // 선택된 플랫폼만 병렬 호출
-    const [textResult, instaResult, instaPhotoTextResult, redditResult, rememberResult, clienResult] =
-      await Promise.allSettled([
+    const [textResult, instaResult, instaPhotoTextResult, redditResult, rememberResult,
+      clienResult, photo2Result] = await Promise.allSettled([
       textPlatforms.length > 0
         ? generateText({ model, prompt: SUMMARY_PROMPT(title, content, textPlatforms) })
         : Promise.resolve(null),
@@ -667,6 +740,9 @@ export async function summarizeUrl(
         : Promise.resolve(null),
       includeClien
         ? generateText({ model, prompt: CLIEN_PROMPT(title, content, url) })
+        : Promise.resolve(null),
+      includePhoto2
+        ? generateText({ model, prompt: PHOTO2_PROMPT(title, content, deck2Slides) })
         : Promise.resolve(null),
     ]);
 
@@ -803,7 +879,33 @@ export async function summarizeUrl(
       }
     }
 
-    return { summaries, instagramPost, instagramPhotoPost, source: { title, content } };
+    // 사진 카드 #2 — 글을 받은 뒤 장마다 그림을 만든다
+    let instagramPhoto2Post: InstagramPhoto2Post | null = null;
+    if (includePhoto2 && photo2Result.status === 'fulfilled' && photo2Result.value) {
+      try {
+        const m = photo2Result.value.text.match(/\{[\s\S]*\}/);
+        if (m) {
+          const parsed = JSON.parse(m[0]) as InstagramPhoto2Post;
+          if (Array.isArray(parsed.slides) && parsed.slides.length > 0) {
+            const slides = parsed.slides.slice(0, deck2Slides);
+            const images = openaiImageKey
+              ? await generateDeckImages(slides.map((s) => s.image_prompt || ''), openaiImageKey)
+              : slides.map(() => '');
+            instagramPhoto2Post = {
+              ...parsed,
+              slides: slides.map((slide, i) => ({ ...slide, image_url: images[i] || '' })),
+            };
+          }
+        }
+      } catch {
+        /* 파싱 실패 시 null 유지 */
+      }
+    }
+
+    return {
+      summaries, instagramPost, instagramPhotoPost, instagramPhoto2Post,
+      source: { title, content },
+    };
   } catch (err: unknown) {
     const FALLBACK = '알 수 없는 오류가 발생했습니다. 다시 시도해주세요.';
     let message = FALLBACK;
@@ -989,6 +1091,50 @@ export async function regenerateInstagramPost(
         next_story: parsed.next_story,
         slides: slides.map((slide, i) => ({ ...slide, image_url: imageUrls[i] || '' })),
       },
+    };
+  } catch (err: unknown) {
+    const raw = err instanceof Error ? err.message : '';
+    if (/401|authentication|invalid.*key|api.?key|unauthorized/i.test(raw)) {
+      return { error: 'API 키가 올바르지 않습니다. 키를 확인하고 다시 시도해주세요.' };
+    }
+    return { error: raw || '다시 만드는 중 오류가 발생했습니다.' };
+  }
+}
+
+/** 사진 카드 #2 를 장수를 정해 다시 만든다 */
+export async function regeneratePhoto2Post(
+  source: SourceDoc,
+  cardCount: number,
+  provider: Provider,
+  apiKey: string,
+  openaiImageKey?: string,
+): Promise<{ post?: InstagramPhoto2Post; error?: string }> {
+  const total = (CARD2_COUNTS as readonly number[]).includes(cardCount)
+    ? cardCount
+    : DEFAULT_CARD2_COUNT;
+
+  try {
+    const model = createModel(provider, apiKey);
+    const result = await generateText({
+      model,
+      prompt: PHOTO2_PROMPT(source.title, source.content, total),
+    });
+
+    const m = result.text.match(/\{[\s\S]*\}/);
+    if (!m) return { error: 'AI 응답을 읽지 못했습니다. 다시 시도해주세요.' };
+
+    const parsed = JSON.parse(m[0]) as InstagramPhoto2Post;
+    if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) {
+      return { error: 'AI가 카드를 만들지 못했습니다. 다시 시도해주세요.' };
+    }
+
+    const slides = parsed.slides.slice(0, total);
+    const images = openaiImageKey
+      ? await generateDeckImages(slides.map((s) => s.image_prompt || ''), openaiImageKey)
+      : slides.map(() => '');
+
+    return {
+      post: { ...parsed, slides: slides.map((s, i) => ({ ...s, image_url: images[i] || '' })) },
     };
   } catch (err: unknown) {
     const raw = err instanceof Error ? err.message : '';

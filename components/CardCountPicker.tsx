@@ -8,9 +8,12 @@ import { CARD_COUNTS } from '@/lib/types';
  */
 export function CardCountPicker({
   value, onChange, onRegenerate, busy = false, color, label = '장수',
+  counts = CARD_COUNTS,
 }: {
   value: number;
   onChange: (n: number) => void;
+  /** 고를 수 있는 장수. 카드 종류마다 다르다 */
+  counts?: readonly number[];
   /** 없으면 고르기만 하는 줄이 된다 — 만들기 전 화면이 그렇다 */
   onRegenerate?: () => void;
   busy?: boolean;
@@ -21,7 +24,7 @@ export function CardCountPicker({
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <span className="np-label">{label}</span>
       <div className="flex border border-[var(--hair)]" role="group" aria-label="카드 장수">
-        {CARD_COUNTS.map((n) => {
+        {counts.map((n) => {
           const on = n === value;
           return (
             <button

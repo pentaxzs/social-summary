@@ -6,8 +6,9 @@ import { SummaryCard } from '@/components/SummaryCard';
 import { SummarySkeleton } from '@/components/SummarySkeleton';
 import { InstagramCard } from '@/components/InstagramCard';
 import { InstagramPhotoCard } from '@/components/InstagramPhotoCard';
-import { summarizeUrl, regenerateSummary, regenerateInstagramPost } from '@/app/actions/summarize';
-import { regenerateSlideImage, checkImageModels } from '@/app/actions/image-sources';
+import { InstagramPhoto2Card } from '@/components/InstagramPhoto2Card';
+import { summarizeUrl, regenerateSummary, regenerateInstagramPost, regeneratePhoto2Post } from '@/app/actions/summarize';
+import { regenerateSlideImage, regenerateDeckImage, checkImageModels } from '@/app/actions/image-sources';
 import { KeyField } from '@/components/KeyField';
 import { CardCountPicker } from '@/components/CardCountPicker';
 import {
@@ -17,6 +18,7 @@ import {
   PlatformSummaries,
   InstagramPost,
   InstagramPhotoPost,
+  InstagramPhoto2Post,
   SourceDoc,
   RegenerateMode,
   ALL_PLATFORMS,
@@ -24,6 +26,8 @@ import {
   PROVIDERS,
   TEXT_PLATFORMS,
   DEFAULT_CARD_COUNT,
+  DEFAULT_CARD2_COUNT,
+  CARD2_COUNTS,
 } from '@/lib/types';
 
 /**
@@ -81,6 +85,12 @@ export default function Home() {
   const [youtubeKey, setYoutubeKey] = useState('');
   const urlRef = useRef<HTMLInputElement>(null);
   const [cardCount, setCardCount] = useState(DEFAULT_CARD_COUNT);
+  const [card2Count, setCard2Count] = useState(DEFAULT_CARD2_COUNT);
+  const [photo2Post, setPhoto2Post] = useState<InstagramPhoto2Post | null>(null);
+  const [photo2Busy, setPhoto2Busy] = useState(false);
+  const [photo2Error, setPhoto2Error] = useState<string | null>(null);
+  const [photo2ImageBusy, setPhoto2ImageBusy] = useState(false);
+  const [photo2ImageError, setPhoto2ImageError] = useState<string | null>(null);
   const [deckBusy, setDeckBusy] = useState<'instagram' | 'instagramPhoto' | null>(null);
   const [deckError, setDeckError] = useState<Partial<Record<'instagram' | 'instagramPhoto', string>>>({});
   const [submittedPlatforms, setSubmittedPlatforms] = useState<Set<Platform>>(new Set());
@@ -230,6 +240,53 @@ export default function Home() {
     }
   }
 
+  /** 사진 카드 #2 를 고른 장수로 다시 만든다. 장마다 그림도 새로 그린다 */
+  async function handlePhoto2Regenerate(count: number) {
+    if (!source || !apiKey || photo2Busy) return;
+    setPhoto2Busy(true);
+    setPhoto2Error(null);
+    try {
+      const r = await regeneratePhoto2Post(
+        source, count, provider, apiKey,
+        provider === 'openai' ? apiKey : openaiImageKey || undefined,
+      );
+      if (r.error) { setPhoto2Error(r.error); return; }
+      if (r.post) setPhoto2Post(r.post);
+    } catch {
+      setPhoto2Error('다시 만드는 중 오류가 발생했습니다');
+    } finally {
+      setPhoto2Busy(false);
+    }
+  }
+
+  function handlePhoto2ImageChange(slideIndex: number, newUrl: string) {
+    setPhoto2Post((prev) => (prev ? {
+      ...prev,
+      slides: prev.slides.map((s, i) => (i === slideIndex ? { ...s, image_url: newUrl } : s)),
+    } : prev));
+  }
+
+  /** 사진 카드 #2 의 한 장만 다시 그린다 */
+  async function handlePhoto2Image(slideIndex: number) {
+    if (!photo2Post) return;
+    const slide = photo2Post.slides[slideIndex];
+    if (!slide) return;
+    setPhoto2ImageBusy(true);
+    setPhoto2ImageError(null);
+    try {
+      const r = await regenerateDeckImage(
+        slide.image_prompt || '',
+        provider === 'openai' ? apiKey : openaiImageKey || undefined,
+      );
+      if (r.url) handlePhoto2ImageChange(slideIndex, r.url);
+      else setPhoto2ImageError(r.error || '그림을 만들지 못했습니다');
+    } catch {
+      setPhoto2ImageError('그림을 만드는 중 오류가 발생했습니다');
+    } finally {
+      setPhoto2ImageBusy(false);
+    }
+  }
+
   /** 카드 묶음을 고른 장수로 다시 만든다 */
   async function handleDeckRegenerate(
     kind: 'instagram' | 'instagramPhoto',
@@ -317,6 +374,7 @@ export default function Home() {
           provider === 'openai' ? apiKey : openaiImageKey || undefined,
           youtubeKey || undefined,
           cardCount,
+          card2Count,
         );
 
         if ('error' in result && result.error) {
@@ -344,7 +402,8 @@ export default function Home() {
   }
 
   const canSubmit = !!apiKey && !!url && !isPending && selectedPlatforms.size > 0;
-  const hasResults = (summaries && Object.keys(summaries).length > 0) || instagramPost || instagramPhotoPost;
+  const hasResults = (summaries && Object.keys(summaries).length > 0)
+    || instagramPost || instagramPhotoPost || photo2Post;
   const resultCount = submittedPlatforms.size;
 
   return (
@@ -537,6 +596,21 @@ export default function Home() {
           </div>
         )}
 
+        {selectedPlatforms.has('instagramPhoto2') && (
+          <div className="mt-4">
+            <CardCountPicker
+              label="사진 카드 #2 장수"
+              value={card2Count}
+              onChange={setCard2Count}
+              counts={CARD2_COUNTS}
+              color={PLATFORM_META.instagramPhoto2.color}
+            />
+            <p className="mt-1.5 text-[11px] text-[var(--soft)]">
+              장마다 그림을 새로 만듭니다. 장수가 늘면 그만큼 오래 걸리고 비용도 듭니다
+            </p>
+          </div>
+        )}
+
         <button
           type={canSubmit ? 'submit' : 'button'}
           onClick={!canSubmit ? showToast : undefined}
@@ -623,6 +697,24 @@ export default function Home() {
                 <SummarySkeleton platform="instagramPhoto" />
               ) : (
                 <FailedCard platform="instagramPhoto" />
+              ))}
+
+            {submittedPlatforms.has('instagramPhoto2') &&
+              (photo2Post ? (
+                <InstagramPhoto2Card
+                  post={photo2Post}
+                  onImageChange={handlePhoto2ImageChange}
+                  onRegenerateImage={handlePhoto2Image}
+                  isRegenerating={photo2ImageBusy}
+                  imageError={photo2ImageError}
+                  onRegenerate={handlePhoto2Regenerate}
+                  regenerating={photo2Busy}
+                  regenerateError={photo2Error}
+                />
+              ) : isPending ? (
+                <SummarySkeleton platform="instagramPhoto2" />
+              ) : (
+                <FailedCard platform="instagramPhoto2" />
               ))}
           </div>
         </section>
