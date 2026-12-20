@@ -1,7 +1,9 @@
 'use server';
 
-import { generateText } from 'ai';
+import { generateText, generateImage } from 'ai';
 import { createOpenAI } from '@ai-sdk/openai';
+import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { ImageEngine } from '@/lib/types';
 
 /** Unsplash 검색 한 쪽에 담기는 최대 개수 */
 const PER_PAGE = 30;
@@ -111,6 +113,9 @@ const NO_IMAGE_MODEL =
   '이 키로 쓸 수 있는 이미지 모델이 없습니다. platform.openai.com → Settings → '
   + 'Billing 에 크레딧이 있는지, Project → Limits 에서 이미지 모델이 허용돼 있는지 확인하세요';
 
+/** 이름만 봐도 이미지 모델인 것들 */
+const LOOKS_LIKE_IMAGE = /^(gpt-image|dall-e|chatgpt-image)/;
+
 /** 이 키가 실제로 쓸 수 있는 이미지 모델. 못 물어보면 null */
 async function availableImageSpecs(apiKey: string): Promise<ImageSpec[] | null> {
   try {
@@ -123,7 +128,15 @@ async function availableImageSpecs(apiKey: string): Promise<ImageSpec[] | null> 
     const ids = new Set(
       (data.data as Array<{ id?: string }> | undefined)?.map((m) => m.id).filter(Boolean) as string[],
     );
-    return IMAGE_PREFERENCE.filter((spec) => ids.has(spec.model));
+    const known = IMAGE_PREFERENCE.filter((spec) => ids.has(spec.model));
+    if (known.length > 0) return known;
+
+    // 아는 이름이 하나도 없으면 OpenAI 가 모델 이름을 바꾼 것일 수 있다.
+    // 이미지로 보이는 이름을 찾아 그대로 써본다
+    return [...ids]
+      .filter((id) => LOOKS_LIKE_IMAGE.test(id))
+      .sort()
+      .map((model) => ({ model, size: '1024x1024' }));
   } catch {
     return null;
   }
@@ -339,14 +352,57 @@ const PHOTO2_STYLE =
   + 'gentle studio lighting, soft shadows, pastel background, centered composition, '
   + 'wide landscape frame. Absolutely no text, letters, numbers, logos or UI in the frame.';
 
-/** 사진 카드 #2 한 장만 다시 그린다 */
+/**
+ * Gemini 로 그린다. 그림 칸이 가로로 길어서 4:3 을 달라고 한다.
+ * OpenAI 와 달리 모델 목록을 따로 물어볼 필요가 없다.
+ */
+async function generateImageWithGemini(
+  prompt: string,
+  apiKey: string,
+): Promise<{ url: string | null; error?: string }> {
+  try {
+    const google = createGoogleGenerativeAI({ apiKey });
+    const { image } = await generateImage({
+      model: google.image('gemini-2.5-flash-image'),
+      prompt,
+      aspectRatio: '4:3',
+      abortSignal: AbortSignal.timeout(120_000),
+    });
+    return { url: `data:${image.mediaType || 'image/png'};base64,${image.base64}` };
+  } catch (err) {
+    const raw = err instanceof Error ? err.message : String(err);
+    console.error(`[image] gemini 실패: ${raw}`);
+    if (/api[_ ]key|API key not valid|401|403/i.test(raw)) {
+      return { url: null, error: 'Google API 키가 올바르지 않습니다' };
+    }
+    if (/quota|rate limit|429/i.test(raw)) {
+      return { url: null, error: 'Google 할당량을 넘었습니다. 잠시 뒤 다시 시도해주세요' };
+    }
+    if (/abort|timed? ?out/i.test(raw)) {
+      return { url: null, error: '그림 생성이 너무 오래 걸려 중단했습니다' };
+    }
+    return { url: null, error: raw };
+  }
+}
+
+/** 사진 카드 #2 한 장만 그린다 */
 export async function regenerateDeckImage(
   prompt: string,
-  openaiKey?: string,
+  engine: ImageEngine,
+  apiKey?: string,
 ): Promise<{ url: string | null; error?: string }> {
-  if (!openaiKey) return { url: null, error: 'OpenAI 키가 없습니다' };
+  if (!apiKey) {
+    return {
+      url: null,
+      error: engine === 'gemini' ? 'Google API 키가 없습니다' : 'OpenAI 키가 없습니다',
+    };
+  }
   if (!prompt.trim()) return { url: null, error: '이 장에는 그림 설명이 없습니다' };
-  return generateImageWithGPT(`${prompt.trim()} ${PHOTO2_STYLE}`, openaiKey);
+
+  const full = `${prompt.trim()} ${PHOTO2_STYLE}`;
+  return engine === 'gemini'
+    ? generateImageWithGemini(full, apiKey)
+    : generateImageWithGPT(full, apiKey);
 }
 
 function photoPrompt(headline: string): string {

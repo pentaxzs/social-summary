@@ -251,6 +251,18 @@ export const DEFAULT_CARD_COUNT = 8;
  * 마무리 장을 따로 붙이지 않고, 고른 수가 그대로 전체 장수다.
  */
 export const CARD2_COUNTS = [3, 4, 5] as const;
+
+/**
+ * 사진 카드 #2 의 그림을 어느 쪽으로 만들지.
+ * 앤트로픽은 이미지 생성 모델이 없어서 후보가 아니다.
+ */
+export const IMAGE_ENGINES = [
+  { key: 'openai', label: 'OpenAI', provider: 'openai' as Provider, help: 'platform.openai.com' },
+  { key: 'gemini', label: 'Gemini', provider: 'google' as Provider, help: 'aistudio.google.com' },
+] as const;
+
+export type ImageEngine = (typeof IMAGE_ENGINES)[number]['key'];
+export const DEFAULT_IMAGE_ENGINE: ImageEngine = 'openai';
 export const DEFAULT_CARD2_COUNT = 4;
 
 export const PLATFORM_LIMITS: Record<keyof PlatformSummaries, number> = {

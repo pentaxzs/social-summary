@@ -28,6 +28,8 @@ import {
   DEFAULT_CARD_COUNT,
   DEFAULT_CARD2_COUNT,
   CARD2_COUNTS,
+  ImageEngine,
+  DEFAULT_IMAGE_ENGINE,
 } from '@/lib/types';
 
 /**
@@ -50,6 +52,8 @@ const LS_HISTORY = 'ss_history';
 const LS_UNSPLASH_KEY = 'ss_unsplash_key';
 const LS_OPENAI_IMAGE_KEY = 'ss_openai_image_key';
 const LS_YOUTUBE_KEY = 'ss_youtube_key';
+const LS_GOOGLE_IMAGE_KEY = 'ss_google_image_key';
+const LS_IMAGE_ENGINE = 'ss_image_engine';
 
 
 /** 요청은 끝났는데 결과가 없는 플랫폼. 조용히 사라지지 않고 왜 비었는지 알린다 */
@@ -87,6 +91,7 @@ export default function Home() {
   const [openaiImageKey, setOpenaiImageKey] = useState('');
   const [imageModelMsg, setImageModelMsg] = useState<string | null>(null);
   const [youtubeKey, setYoutubeKey] = useState('');
+  const [googleImageKey, setGoogleImageKey] = useState('');
   const urlRef = useRef<HTMLInputElement>(null);
   const [cardCount, setCardCount] = useState(DEFAULT_CARD_COUNT);
   const [card2Count, setCard2Count] = useState(DEFAULT_CARD2_COUNT);
@@ -95,6 +100,7 @@ export default function Home() {
   const [photo2Error, setPhoto2Error] = useState<string | null>(null);
   const [photo2ImageBusy, setPhoto2ImageBusy] = useState(false);
   const [photo2Pending, setPhoto2Pending] = useState(0);
+  const [imageEngine, setImageEngine] = useState<ImageEngine>(DEFAULT_IMAGE_ENGINE);
   const [photo2ImageError, setPhoto2ImageError] = useState<string | null>(null);
   const [deckBusy, setDeckBusy] = useState<'instagram' | 'instagramPhoto' | null>(null);
   const [deckError, setDeckError] = useState<Partial<Record<'instagram' | 'instagramPhoto', string>>>({});
@@ -136,6 +142,8 @@ export default function Home() {
     const savedUnsplashKey = read(LS_UNSPLASH_KEY);
     const savedOpenaiImageKey = read(LS_OPENAI_IMAGE_KEY);
     const savedYoutubeKey = read(LS_YOUTUBE_KEY);
+    const savedGoogleImageKey = read(LS_GOOGLE_IMAGE_KEY);
+    const savedEngine = read(LS_IMAGE_ENGINE) as ImageEngine | null;
 
     if (savedProvider) setProvider(savedProvider);
     if (savedKey) setApiKey(savedKey);
@@ -150,6 +158,8 @@ export default function Home() {
     if (savedUnsplashKey) setUnsplashKey(savedUnsplashKey);
     if (savedOpenaiImageKey) setOpenaiImageKey(savedOpenaiImageKey);
     if (savedYoutubeKey) setYoutubeKey(savedYoutubeKey);
+    if (savedGoogleImageKey) setGoogleImageKey(savedGoogleImageKey);
+    if (savedEngine === 'openai' || savedEngine === 'gemini') setImageEngine(savedEngine);
   }, []);
   /* eslint-enable react-hooks/set-state-in-effect */
 
@@ -186,6 +196,22 @@ export default function Home() {
   function handleOpenaiImageKeyChange(key: string) {
     setOpenaiImageKey(key);
     localStorage.setItem(LS_OPENAI_IMAGE_KEY, key);
+  }
+
+  function handleGoogleImageKeyChange(key: string) {
+    setGoogleImageKey(key);
+    localStorage.setItem(LS_GOOGLE_IMAGE_KEY, key);
+  }
+
+  function handleImageEngineChange(engine: ImageEngine) {
+    setImageEngine(engine);
+    localStorage.setItem(LS_IMAGE_ENGINE, engine);
+  }
+
+  /** 지금 고른 엔진으로 그림을 만들 때 쓸 키 */
+  function imageKeyFor(engine: ImageEngine): string {
+    if (engine === 'gemini') return provider === 'google' ? apiKey : googleImageKey;
+    return provider === 'openai' ? apiKey : openaiImageKey;
   }
 
   function handleYoutubeKeyChange(key: string) {
@@ -271,9 +297,13 @@ export default function Home() {
   async function fillPhoto2Images() {
     const post = photo2Post;
     if (!post || photo2Pending > 0) return;
-    const key = provider === 'openai' ? apiKey : openaiImageKey;
+    const key = imageKeyFor(imageEngine);
     if (!key) {
-      setPhoto2ImageError('OpenAI 키가 없어 그림을 만들지 못했습니다');
+      setPhoto2ImageError(
+        imageEngine === 'gemini'
+          ? 'Google API 키가 없어 그림을 만들지 못했습니다'
+          : 'OpenAI 키가 없어 그림을 만들지 못했습니다',
+      );
       return;
     }
     setPhoto2Pending(post.slides.length);
@@ -282,7 +312,7 @@ export default function Home() {
 
     await Promise.all(post.slides.map(async (slide, i) => {
       try {
-        const r = await regenerateDeckImage(slide.image_prompt || '', key);
+        const r = await regenerateDeckImage(slide.image_prompt || '', imageEngine, key);
         if (r.url) handlePhoto2ImageChange(i, r.url);
         else failure = failure ?? (r.error || '그림을 만들지 못했습니다');
       } catch {
@@ -311,8 +341,7 @@ export default function Home() {
     setPhoto2ImageError(null);
     try {
       const r = await regenerateDeckImage(
-        slide.image_prompt || '',
-        provider === 'openai' ? apiKey : openaiImageKey || undefined,
+        slide.image_prompt || '', imageEngine, imageKeyFor(imageEngine) || undefined,
       );
       if (r.url) handlePhoto2ImageChange(slideIndex, r.url);
       else setPhoto2ImageError(r.error || '그림을 만들지 못했습니다');
@@ -596,6 +625,15 @@ export default function Home() {
                 hint={`AI 이미지 생성과 영문 검색어에 씁니다. ${PROVIDERS[provider].label} 키로는 이미지를 만들 수 없습니다`}
               />
             )}
+
+            {provider !== 'google' && (
+              <KeyField
+                label="Google API Key"
+                value={googleImageKey}
+                onChange={handleGoogleImageKeyChange}
+                hint="사진 카드 #2 의 그림 엔진을 Gemini 로 쓸 때만 필요합니다. aistudio.google.com 에서 무료로 발급됩니다"
+              />
+            )}
             {provider === 'openai' && (
               <p className="text-[11px] text-[var(--soft)]">
                 이미지에는 위에 넣은 OpenAI 키를 함께 씁니다
@@ -746,6 +784,8 @@ export default function Home() {
                   onImageChange={handlePhoto2ImageChange}
                   onRegenerateImage={handlePhoto2Image}
                   onGenerateAll={fillPhoto2Images}
+                  engine={imageEngine}
+                  onEngineChange={handleImageEngineChange}
                   isRegenerating={photo2ImageBusy}
                   pendingImages={photo2Pending}
                   imageError={photo2ImageError}

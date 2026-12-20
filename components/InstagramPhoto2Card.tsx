@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { InstagramPhoto2Post, Photo2Slide, PLATFORM_META, CARD2_COUNTS } from '@/lib/types';
+import {
+  InstagramPhoto2Post, Photo2Slide, PLATFORM_META, CARD2_COUNTS,
+  IMAGE_ENGINES, ImageEngine,
+} from '@/lib/types';
 import { waitForPhotoFonts } from '@/lib/fonts';
 import { CARD_ACCENTS, DEFAULT_ACCENT, readStoredAccent, storeAccent } from '@/lib/card-theme';
 import { useHydrated } from '@/lib/use-hydrated';
@@ -14,6 +17,8 @@ interface Props {
   onRegenerateImage: (slideIndex: number) => void;
   /** 아직 그림이 없는 장을 한 번에 채운다 */
   onGenerateAll: () => void;
+  engine: ImageEngine;
+  onEngineChange: (engine: ImageEngine) => void;
   isRegenerating: boolean;
   /** 아직 그려지는 중인 장 수 */
   pendingImages?: number;
@@ -100,7 +105,7 @@ function Preview({ post, index, accent }: { post: InstagramPhoto2Post; index: nu
 }
 
 export function InstagramPhoto2Card({
-  post, onImageChange, onRegenerateImage, onGenerateAll,
+  post, onImageChange, onRegenerateImage, onGenerateAll, engine, onEngineChange,
   isRegenerating, pendingImages = 0, imageError,
   onRegenerate, regenerating = false, regenerateError = null,
 }: Props) {
@@ -229,6 +234,29 @@ export function InstagramPhoto2Card({
               );
             })}
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3">
+          <span className="np-label">그림 엔진</span>
+          <div className="flex border border-[var(--hair)]" role="group" aria-label="그림 엔진">
+            {IMAGE_ENGINES.map((e) => {
+              const on = e.key === engine;
+              return (
+                <button key={e.key} type="button" aria-pressed={on}
+                  disabled={isRegenerating || pendingImages > 0}
+                  onClick={() => onEngineChange(e.key)}
+                  className={`px-3 h-7 text-[11px] font-bold uppercase tracking-[0.1em]
+                    border-r border-[var(--hair)] last:border-r-0 disabled:opacity-40 transition-colors
+                    ${on ? 'text-[var(--card)]' : 'hover:bg-[var(--hair)]/50'}`}
+                  style={on ? { background: meta.color } : undefined}>
+                  {e.label}
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-[11px] text-[var(--soft)]">
+            해당 서비스의 API 키가 있어야 합니다
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3">
