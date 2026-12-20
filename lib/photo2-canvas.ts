@@ -10,7 +10,7 @@
  */
 import { PHOTO_HEAD_FONT, PHOTO_BODY_FONT } from '@/lib/fonts';
 import { parseHeadline, stripEmphasis, TextRun } from '@/lib/handwriting';
-import { FOLLOW_HEAD, FOLLOW_BODY, PROFILE, drawFollowCard } from '@/lib/photo-canvas';
+import { PROFILE, drawFollowCard } from '@/lib/photo-canvas';
 
 export const W = 1080;
 export const H = 1350;
@@ -213,11 +213,19 @@ export interface Photo2Draw {
   follow?: boolean;
 }
 
-/** 마지막 팔로우 장에 들어갈 글. #1 과 같은 문구를 쓴다 */
+/**
+ * 마지막 팔로우 장에 들어갈 글.
+ *
+ * #1 의 문구를 그대로 쓰지 않는다. 이 카드는 인스타그램 말고 페이스북이나
+ * 스레드에도 올라가고, 거기서는 링크도 핸들도 못 쓴다. 그래서 어디서든
+ * 통하는 길을 적는다 — 이름으로 찾아 팔로우하거나, 검색해 뉴스레터를 받거나.
+ *
+ * 한 줄이 너무 길면 모바일에서 한눈에 안 들어와 세 줄로 끊어 둔다.
+ */
 export const FOLLOW_SLIDE = {
   badge: `${PROFILE.handle} · 더 보기`,
-  headline: FOLLOW_HEAD,
-  body: FOLLOW_BODY,
+  headline: `다음 편도\n*${PROFILE.handle}*에서`,
+  body: `인스타그램에서 팔로우하거나,\n구글에 ${PROFILE.handle}를 검색하시면\n뉴스레터로 받아보실 수 있어요.`,
 };
 
 export function drawPhoto2(ctx: CanvasRenderingContext2D, o: Photo2Draw) {
