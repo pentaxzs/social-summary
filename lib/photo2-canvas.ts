@@ -223,9 +223,12 @@ export interface Photo2Draw {
  * 한 줄이 너무 길면 모바일에서 한눈에 안 들어와 세 줄로 끊어 둔다.
  */
 export const FOLLOW_SLIDE = {
-  badge: `${PROFILE.handle} · 더 보기`,
-  headline: `다음 편도\n*${PROFILE.handle}*에서`,
-  body: `인스타그램에서 팔로우하거나,\n구글에 ${PROFILE.handle}를 검색하시면\n뉴스레터로 받아보실 수 있어요.`,
+  badge: `${PROFILE.handle} · 뉴스레터`,
+  headline: '트렌드 말고\n*회의실 이야기*',
+  body: '기획·디자인·개발이 AI 앞에서 어떻게 섞이는지,\n'
+    + '망설이고 타협한 순간까지 그대로 적습니다.\n'
+    + '인스타그램에서 팔로우하거나,\n'
+    + `구글에 ${PROFILE.handle}를 검색해 받아보세요.`,
 };
 
 export function drawPhoto2(ctx: CanvasRenderingContext2D, o: Photo2Draw) {

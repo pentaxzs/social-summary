@@ -419,9 +419,11 @@ export function drawFollowCard(
 /* ─── 마지막 장 전체 구성 ─── */
 
 export const FOLLOW_HEAD = '다음 편도 궁금하시다면\n*팔로우*해주세요';
-export const FOLLOW_BODY = 'AI시대 유용한 기획/디자인 팁들을 전달해드릴게요';
+export const FOLLOW_BODY =
+  '트렌드 말고, 회의실에서 실제로 벌어지는 이야기\n정답 모음집이 아니라 현장 기록입니다';
 export const RECAP_LABEL = '이번 편 요약';
-export const RECAP_MAX = 6;
+// 여섯 줄이면 목차가 빽빽해지고 아래 예고와 붙는다. 다섯이 읽기 편하다
+export const RECAP_MAX = 5;
 export const FOLLOW_CARD_H = 186;
 export const RECAP_ROW_MAX = 78;
 export const RECAP_ROW_MIN = 44;
