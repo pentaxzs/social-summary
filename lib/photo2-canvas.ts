@@ -35,10 +35,14 @@ export function tintOf(hex: string, amount = 0.07): string {
 
 /* ─── 글자 ─── */
 
+/**
+ * 빈 줄은 버리지 않고 빈 문자열로 남긴다. 그려줄 때 문단 사이 숨으로 쓴다.
+ * 전에는 걸러내서, 소개와 안내가 한 문단처럼 붙어 읽혔다.
+ */
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   const out: string[] = [];
   for (const para of text.replace(/\\n/g, '\n').split('\n')) {
-    if (!para.trim()) continue;
+    if (!para.trim()) { out.push(''); continue; }
     let line = '';
     for (const word of para.trim().split(/\s+/)) {
       const probe = line ? `${line} ${word}` : word;
@@ -48,6 +52,9 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): st
     }
     if (line) out.push(line);
   }
+  // 앞뒤에 붙은 빈 줄은 숨이 아니라 군더더기다
+  while (out.length && !out[0]) out.shift();
+  while (out.length && !out[out.length - 1]) out.pop();
   return out;
 }
 
@@ -227,6 +234,7 @@ export const FOLLOW_SLIDE = {
   headline: '트렌드 말고\n*회의실 이야기*',
   body: '기획·디자인·개발이 AI 앞에서 어떻게 섞이는지,\n'
     + '망설이고 타협한 순간까지 그대로 적습니다.\n'
+    + '\n'
     + '인스타그램에서 팔로우하거나,\n'
     + `구글에 ${PROFILE.handle}를 검색해 받아보세요.`,
 };
@@ -266,6 +274,7 @@ export function drawPhoto2(ctx: CanvasRenderingContext2D, o: Photo2Draw) {
   ctx.fillStyle = INK_SOFT;
   const bodyLines = o.body ? wrap(ctx, o.body, TEXT_W) : [];
   for (const line of bodyLines) {
+    if (!line) { y += BODY * 0.75; continue; } // 문단 사이 숨
     ctx.fillText(line, PAD, y + BODY);
     y += BODY * 1.5;
   }
