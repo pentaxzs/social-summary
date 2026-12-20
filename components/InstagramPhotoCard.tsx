@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { InstagramPhotoPost, InstagramPhotoSlide , PLATFORM_META } from '@/lib/types';
 import { waitForPhotoFonts } from '@/lib/fonts';
-import { CARD_ACCENTS, DEFAULT_ACCENT, readStoredAccent, storeAccent } from '@/lib/card-theme';
+import {
+  CARD_ACCENTS, DEFAULT_ACCENT, readStoredAccent, storeAccent,
+  LS_FOLLOW_PHOTO1, readFollowPref, storeFollowPref,
+} from '@/lib/card-theme';
 import { useHydrated } from '@/lib/use-hydrated';
 import { stripEmphasis } from '@/lib/handwriting';
 import { optimiseUploadedImage } from '@/lib/image-upload';
@@ -12,25 +15,6 @@ import {
   S, PAPER, PROFILE, recapItems, photoHeightFor,
   drawPhotoTop, drawPageBadge, drawPhotoText, drawFollowSlide,
 } from '@/lib/photo-canvas';
-
-/** 마지막 팔로우 장을 넣을지. 한 번 정하면 다음에도 그대로 간다 */
-const LS_FOLLOW_CARD = 'ss_photo_follow_card';
-
-function readStoredFollow(): boolean {
-  try {
-    return localStorage.getItem(LS_FOLLOW_CARD) !== '0';
-  } catch {
-    return true;
-  }
-}
-
-function storeFollow(on: boolean): void {
-  try {
-    localStorage.setItem(LS_FOLLOW_CARD, on ? '1' : '0');
-  } catch {
-    /* 저장이 막혀도 이번 세션은 그대로 쓴다 */
-  }
-}
 
 interface InstagramPhotoCardProps {
   post: InstagramPhotoPost;
@@ -164,7 +148,7 @@ export function InstagramPhotoCard({
   const [picked, setPicked] = useState<string | null>(null);
   const accent = picked ?? stored;
 
-  const showFollow = pickedFollow ?? (hydrated ? readStoredFollow() : true);
+  const showFollow = pickedFollow ?? (hydrated ? readFollowPref(LS_FOLLOW_PHOTO1) : true);
 
   const nextStory = stripEmphasis(post.next_story || '').trim()
     ? (post.next_story || '').trim()
@@ -270,7 +254,7 @@ export function InstagramPhotoCard({
             <input
               type="checkbox"
               checked={showFollow}
-              onChange={(e) => { setPickedFollow(e.target.checked); storeFollow(e.target.checked); }}
+              onChange={(e) => { setPickedFollow(e.target.checked); storeFollowPref(LS_FOLLOW_PHOTO1, e.target.checked); }}
               className="w-3.5 h-3.5 accent-[var(--ink)]"
             />
             마지막에 팔로우 장 넣기

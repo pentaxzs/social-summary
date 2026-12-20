@@ -10,6 +10,7 @@
  */
 import { PHOTO_HEAD_FONT, PHOTO_BODY_FONT } from '@/lib/fonts';
 import { parseHeadline, stripEmphasis, TextRun } from '@/lib/handwriting';
+import { FOLLOW_HEAD, FOLLOW_BODY, PROFILE, drawFollowCard } from '@/lib/photo-canvas';
 
 export const W = 1080;
 export const H = 1350;
@@ -204,7 +205,20 @@ export interface Photo2Draw {
   total: number;
   accent: string;
   image: HTMLImageElement | null;
+  /**
+   * 마지막 팔로우 장. 그림 자리에 팔로우 카드를 놓는다.
+   * #1 의 마무리 장은 정사각이라 그대로 못 쓰고, 같은 문구와 같은
+   * 팔로우 카드만 가져와 이 카드의 틀에 맞춰 다시 앉힌다.
+   */
+  follow?: boolean;
 }
+
+/** 마지막 팔로우 장에 들어갈 글. #1 과 같은 문구를 쓴다 */
+export const FOLLOW_SLIDE = {
+  badge: `${PROFILE.handle} · 더 보기`,
+  headline: FOLLOW_HEAD,
+  body: FOLLOW_BODY,
+};
 
 export function drawPhoto2(ctx: CanvasRenderingContext2D, o: Photo2Draw) {
   const HEAD = 62;
@@ -249,9 +263,19 @@ export function drawPhoto2(ctx: CanvasRenderingContext2D, o: Photo2Draw) {
   const footerY = H - PAD - 10;
   const photoTop = y + 40;
   const photoH = footerY - 54 - photoTop;
-  drawPhoto(ctx, o.image, o.accent, photoTop, Math.max(180, photoH));
+
+  if (o.follow) {
+    // 가운데보다 살짝 위. 186px 짜리 하나라 어디에 둬도 여백은 남는다.
+    // drawFollowCard 는 textAlign 을 가운데로 바꿔놓고 되돌리지 않아 감싸둔다
+    ctx.save();
+    drawFollowCard(ctx, o.image, photoTop + Math.max(0, (photoH - 186) * 0.45));
+    ctx.restore();
+  } else {
+    drawPhoto(ctx, o.image, o.accent, photoTop, Math.max(180, photoH));
+  }
 
   // 바닥 줄
+  ctx.textAlign = 'left';
   ctx.font = `26px "${PHOTO_BODY_FONT}"`;
   ctx.fillStyle = INK_FAINT;
   ctx.textBaseline = 'middle';

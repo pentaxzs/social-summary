@@ -43,3 +43,25 @@ export function storeAccent(value: string): void {
     /* 저장 못 해도 이번 세션에는 적용된다 */
   }
 }
+
+/* ─── 마지막 팔로우 장을 넣을지 ─── */
+
+export const LS_FOLLOW_PHOTO1 = 'ss_photo_follow_card';
+export const LS_FOLLOW_PHOTO2 = 'ss_photo2_follow_card';
+
+/** 저장된 적이 없으면 넣는 쪽이 기본이다 */
+export function readFollowPref(key: string): boolean {
+  try {
+    return localStorage.getItem(key) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function storeFollowPref(key: string, on: boolean): void {
+  try {
+    localStorage.setItem(key, on ? '1' : '0');
+  } catch {
+    /* 저장이 막혀도 이번 세션은 그대로 쓴다 */
+  }
+}
