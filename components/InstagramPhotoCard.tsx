@@ -25,6 +25,9 @@ interface InstagramPhotoCardProps {
   onRegenerate: (cardCount: number) => void;
   regenerating?: boolean;
   regenerateError?: string | null;
+  /** 사진을 찾을 Unsplash 키가 있는지. 없으면 키 설정으로 보낸다 */
+  hasUnsplashKey: boolean;
+  onOpenKeys: () => void;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -132,6 +135,7 @@ function PhotoSlidePreview({
 export function InstagramPhotoCard({
   post, onImageChange, onRegenerateImage, isRegenerating, imageError,
   onRegenerate, regenerating = false, regenerateError = null,
+  hasUnsplashKey, onOpenKeys,
 }: InstagramPhotoCardProps) {
   const meta = PLATFORM_META['instagramPhoto'];
   const [rawCurrent, setCurrent] = useState(0);
@@ -304,9 +308,19 @@ export function InstagramPhotoCard({
             </label>
             {isRegenerating && <span className="text-[11px] text-[var(--soft)]">가져오는 중…</span>}
             {!slide?.image_url && !isRegenerating && !uploading && (
-              <span className="text-[11px] text-[var(--soft)]">
-                사진 없음 — 직접 올리거나 Unsplash 키를 넣으면 붙습니다
-              </span>
+              hasUnsplashKey ? (
+                <span className="text-[11px] text-[var(--soft)]">
+                  사진 없음 — 위 버튼으로 가져오거나 직접 올리세요
+                </span>
+              ) : (
+                <span className="flex items-center gap-2 text-[11px] text-[var(--soft)]">
+                  사진 없음 — 직접 올리거나
+                  <button type="button" onClick={onOpenKeys}
+                    className="font-bold underline underline-offset-2 hover:no-underline text-[#8a2a12]">
+                    Unsplash 키 등록하기 →
+                  </button>
+                </span>
+              )
             )}
           </div>
         )}

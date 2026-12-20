@@ -23,6 +23,9 @@ interface Props {
   onGenerateAll: () => void;
   engine: ImageEngine;
   onEngineChange: (engine: ImageEngine) => void;
+  /** 고른 엔진에 쓸 키가 있는지. 없으면 키 설정으로 보낸다 */
+  hasKey: boolean;
+  onOpenKeys: () => void;
   isRegenerating: boolean;
   /** 아직 그려지는 중인 장 수 */
   pendingImages?: number;
@@ -118,7 +121,7 @@ function Preview({ post, index, accent, total }: {
 
 export function InstagramPhoto2Card({
   post, onImageChange, onRegenerateImage, onGenerateAll, engine, onEngineChange,
-  isRegenerating, pendingImages = 0, imageError,
+  hasKey, onOpenKeys, isRegenerating, pendingImages = 0, imageError,
   onRegenerate, regenerating = false, regenerateError = null,
 }: Props) {
   const meta = PLATFORM_META.instagramPhoto2;
@@ -284,20 +287,30 @@ export function InstagramPhoto2Card({
               );
             })}
           </div>
-          <span className="text-[11px] text-[var(--soft)]">
-            해당 서비스의 API 키가 있어야 합니다
-          </span>
+          {hasKey ? (
+            <span className="text-[11px] text-[var(--soft)]">
+              {IMAGE_ENGINES.find((e) => e.key === engine)?.label} 키 연결됨
+            </span>
+          ) : (
+            <span className="flex items-center gap-2 text-[11px] text-[#8a2a12]">
+              키가 없습니다
+              <button type="button" onClick={onOpenKeys}
+                className="font-bold underline underline-offset-2 hover:no-underline">
+                키 등록하기 →
+              </button>
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3">
           <span className="np-label">그림 {drawn} / {total}</span>
           <button type="button" onClick={onGenerateAll}
-            disabled={isRegenerating || uploading || pendingImages > 0 || drawn === total}
+            disabled={isRegenerating || uploading || pendingImages > 0 || drawn === total || !hasKey}
             className={act}>
             {drawn === 0 ? '그림 전부 만들기' : '빈 장 채우기'}
           </button>
           <button type="button" onClick={() => onRegenerateImage(current)}
-            disabled={isRegenerating || uploading || pendingImages > 0 || isFollowSlide}
+            disabled={isRegenerating || uploading || pendingImages > 0 || isFollowSlide || !hasKey}
             className={act}>
             {slide?.image_url ? '이 장 다시 그리기' : '이 장만 만들기'}
           </button>
@@ -314,7 +327,9 @@ export function InstagramPhoto2Card({
           )}
           {drawn === 0 && !isRegenerating && !uploading && pendingImages === 0 && (
             <span className="text-[11px] text-[var(--soft)]">
-              글을 먼저 보고 마음에 들 때 그리세요. 한 장에 30초쯤, 비용이 듭니다
+              {hasKey
+                ? '글을 먼저 보고 마음에 들 때 그리세요. 한 장에 30초쯤, 비용이 듭니다'
+                : '위에서 키를 먼저 등록해주세요'}
             </span>
           )}
         </div>

@@ -101,6 +101,8 @@ export default function Home() {
   const [photo2ImageBusy, setPhoto2ImageBusy] = useState(false);
   const [photo2Pending, setPhoto2Pending] = useState(0);
   const [imageEngine, setImageEngine] = useState<ImageEngine>(DEFAULT_IMAGE_ENGINE);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const keyPanelRef = useRef<HTMLDivElement>(null);
   const [photo2ImageError, setPhoto2ImageError] = useState<string | null>(null);
   const [deckBusy, setDeckBusy] = useState<'instagram' | 'instagramPhoto' | null>(null);
   const [deckError, setDeckError] = useState<Partial<Record<'instagram' | 'instagramPhoto', string>>>({});
@@ -206,6 +208,14 @@ export default function Home() {
   function handleImageEngineChange(engine: ImageEngine) {
     setImageEngine(engine);
     localStorage.setItem(LS_IMAGE_ENGINE, engine);
+  }
+
+  /** 결과 카드에서 "키 등록하기"를 눌렀을 때. 열어주고 그 자리로 데려간다 */
+  function openKeyPanel() {
+    setKeysOpen(true);
+    requestAnimationFrame(() => {
+      keyPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   }
 
   /** 지금 고른 엔진으로 그림을 만들 때 쓸 키 */
@@ -484,14 +494,18 @@ export default function Home() {
         <p className="np-label mt-3">URL을 입력하면 SNS 요약문을 자동으로 생성합니다</p>
       </header>
 
-      <ApiKeyInput
-        provider={provider}
-        apiKey={apiKey}
-        onProviderChange={handleProviderChange}
-        onApiKeyChange={handleApiKeyChange}
-        youtubeKey={youtubeKey}
-        onYoutubeKeyChange={handleYoutubeKeyChange}
-      />
+      <div ref={keyPanelRef} className="scroll-mt-4">
+        <ApiKeyInput
+          provider={provider}
+          apiKey={apiKey}
+          onProviderChange={handleProviderChange}
+          onApiKeyChange={handleApiKeyChange}
+          open={keysOpen}
+          onOpenChange={setKeysOpen}
+          youtubeKey={youtubeKey}
+          onYoutubeKeyChange={handleYoutubeKeyChange}
+        />
+      </div>
 
       {/* 입력 */}
       <form onSubmit={handleSubmit} className="mt-5">
@@ -770,6 +784,8 @@ export default function Home() {
                   onRegenerate={(n) => handleDeckRegenerate('instagramPhoto', n)}
                   regenerating={deckBusy === 'instagramPhoto'}
                   regenerateError={deckError.instagramPhoto ?? null}
+                  hasUnsplashKey={!!unsplashKey}
+                  onOpenKeys={openKeyPanel}
                 />
               ) : isPending ? (
                 <SummarySkeleton platform="instagramPhoto" />
@@ -786,6 +802,8 @@ export default function Home() {
                   onGenerateAll={fillPhoto2Images}
                   engine={imageEngine}
                   onEngineChange={handleImageEngineChange}
+                  hasKey={!!imageKeyFor(imageEngine)}
+                  onOpenKeys={openKeyPanel}
                   isRegenerating={photo2ImageBusy}
                   pendingImages={photo2Pending}
                   imageError={photo2ImageError}

@@ -10,6 +10,9 @@ interface ApiKeyInputProps {
   apiKey: string;
   onProviderChange: (provider: Provider) => void;
   onApiKeyChange: (key: string) => void;
+  /** 펼침 상태를 바깥에서도 열 수 있게 들고 있다 — 결과 카드에서 보내는 동선이 있다 */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   /** 유튜브 주소를 읽을 때만 쓰지만, 키는 키끼리 모아 둔다 */
   youtubeKey: string;
   onYoutubeKeyChange: (key: string) => void;
@@ -24,11 +27,12 @@ export function ApiKeyInput({
   apiKey,
   onProviderChange,
   onApiKeyChange,
+  open,
+  onOpenChange,
   youtubeKey,
   onYoutubeKeyChange,
 }: ApiKeyInputProps) {
   const [visible, setVisible] = useState(false);
-  const [open, setOpen] = useState(false);
   const config = PROVIDERS[provider];
 
   // localStorage 복원은 마운트 후에 일어나므로, 그 전에는 펼침 여부를 판단하지 않는다
@@ -40,7 +44,7 @@ export function ApiKeyInput({
     <div className="mt-3.5">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => onOpenChange(!open)}
         aria-expanded={expanded}
         className="flex items-start gap-2.5 w-full py-2 border-b border-[var(--hair)] text-[11px] tracking-[0.1em] uppercase text-left"
       >
