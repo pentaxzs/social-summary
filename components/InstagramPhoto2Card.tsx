@@ -11,6 +11,7 @@ import {
   LS_FOLLOW_PHOTO2, readFollowPref, storeFollowPref,
 } from '@/lib/card-theme';
 import { useHydrated } from '@/lib/use-hydrated';
+import { track } from '@/lib/analytics';
 import { optimiseUploadedImage } from '@/lib/image-upload';
 import { W, H, drawPhoto2, tintOf, trimBadge, FOLLOW_SLIDE } from '@/lib/photo2-canvas';
 import { PROFILE } from '@/lib/photo-canvas';
@@ -150,11 +151,13 @@ export function InstagramPhoto2Card({
   }
 
   async function handleDownloadCurrent() {
+    track('png_save_photo2');
     setSaving(true);
     try { await save(current); } finally { setSaving(false); }
   }
 
   async function handleDownloadAll() {
+    track('png_save_all_photo2');
     setSaving(true);
     try {
       await waitForPhotoFonts();
@@ -181,6 +184,7 @@ export function InstagramPhoto2Card({
   }
 
   async function handleCopyCaption() {
+    track('copy_caption_photo2');
     try {
       await navigator.clipboard.writeText(post.caption);
       setCopied(true);

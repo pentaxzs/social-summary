@@ -10,6 +10,7 @@ import { InstagramPhoto2Card } from '@/components/InstagramPhoto2Card';
 import { summarizeUrl, regenerateSummary, regenerateInstagramPost, regeneratePhoto2Post } from '@/app/actions/summarize';
 import { regenerateSlideImage, regenerateDeckImage, checkImageModels } from '@/app/actions/image-sources';
 import { KeyField } from '@/components/KeyField';
+import { track, tag } from '@/lib/analytics';
 import { CardCountPicker } from '@/components/CardCountPicker';
 import {
   Provider,
@@ -45,6 +46,11 @@ const GRID_FILLERS: string[] = (() => {
     return i < desktop ? 'hidden sm:block' : 'block sm:hidden';
   });
 })();
+
+/** 주소를 보내지 않고 "유튜브였다"만 남기기 위한 판별 */
+function youtubeVideoIdSafe(u: string): boolean {
+  return /(?:youtube\.com|youtu\.be)/i.test(u);
+}
 
 const LS_PROVIDER = 'ss_provider';
 const LS_API_KEY = 'ss_api_key';
@@ -212,6 +218,7 @@ export default function Home() {
 
   /** 결과 카드에서 "키 등록하기"를 눌렀을 때. 열어주고 그 자리로 데려간다 */
   function openKeyPanel() {
+    track('open_key_panel');
     setKeysOpen(true);
     requestAnimationFrame(() => {
       keyPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -258,6 +265,7 @@ export default function Home() {
     setImageError(null);
     try {
       const effectiveOpenaiKey = provider === 'openai' ? apiKey : openaiImageKey;
+      track(`photo_swap_${imageSource}`);
       const result = await regenerateSlideImage(
         imageSource, slide.headline, slide.keyword,
         unsplashKey || undefined,
@@ -290,6 +298,7 @@ export default function Home() {
       const r = await regeneratePhoto2Post(source, count, provider, apiKey);
       if (r.error) { setPhoto2Error(r.error); return; }
       // 글만 새로 만든다. 그림은 글이 맘에 든 뒤에 누르면 된다
+      track('deck_regenerate_photo2');
       if (r.post) setPhoto2Post(r.post);
     } catch {
       setPhoto2Error('다시 만드는 중 오류가 발생했습니다');
@@ -316,6 +325,8 @@ export default function Home() {
       );
       return;
     }
+    tag('image_engine', imageEngine);
+    track('images_generate_all');
     setPhoto2Pending(post.slides.length);
     setPhoto2ImageError(null);
     let failure: string | null = null;
@@ -347,6 +358,8 @@ export default function Home() {
     if (!photo2Post) return;
     const slide = photo2Post.slides[slideIndex];
     if (!slide) return;
+    tag('image_engine', imageEngine);
+    track('image_generate_one');
     setPhoto2ImageBusy(true);
     setPhoto2ImageError(null);
     try {
@@ -380,6 +393,7 @@ export default function Home() {
         setDeckError((prev) => ({ ...prev, [kind]: result.error }));
         return;
       }
+      track(`deck_regenerate_${kind}`);
       if (kind === 'instagram' && result.post) setInstagramPost(result.post);
       if (kind === 'instagramPhoto' && result.photoPost) setInstagramPhotoPost(result.photoPost);
     } catch {
@@ -398,6 +412,7 @@ export default function Home() {
     setBusyPlatform(platform);
     setCardError((prev) => ({ ...prev, [platform]: undefined }));
     try {
+      track(`regenerate_${mode === 'regenerate' || mode === 'shorter' ? mode : 'tone'}`);
       const result = await regenerateSummary(platform, mode, source, sourceUrl, provider, apiKey);
       if (result.error || !result.text) {
         setCardError((prev) => ({ ...prev, [platform]: result.error || '다시 만들지 못했습니다' }));
@@ -439,6 +454,16 @@ export default function Home() {
 
     const platformsSnapshot = new Set(selectedPlatforms);
     setSubmittedPlatforms(platformsSnapshot);
+
+    // 고른 플랫폼과 장수만 남긴다. 주소는 보내지 않는다
+    tag('platforms', Array.from(platformsSnapshot));
+    tag('platform_count', String(platformsSnapshot.size));
+    if (platformsSnapshot.has('instagram') || platformsSnapshot.has('instagramPhoto')) {
+      tag('card_count', String(cardCount));
+    }
+    if (platformsSnapshot.has('instagramPhoto2')) tag('card2_count', String(card2Count));
+    if (youtubeVideoIdSafe(url)) tag('source', 'youtube');
+    track('summarize');
     const submittedUrl = url;
 
     startTransition(async () => {
@@ -454,6 +479,7 @@ export default function Home() {
 
         if ('error' in result && result.error) {
           setError(result.error);
+          track('summarize_failed');
           return;
         }
 
@@ -464,6 +490,8 @@ export default function Home() {
         setPhoto2Error(result.photo2Error ?? null);
         setSource(result.source ?? null);
         setSourceUrl(submittedUrl);
+
+        track('summarize_done');
 
         const next = [submittedUrl, ...history.filter((h) => h !== submittedUrl)].slice(0, 10);
         setHistory(next);

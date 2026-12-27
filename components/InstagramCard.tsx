@@ -6,6 +6,7 @@ import { CANVAS_HEAD, CANVAS_BODY, waitForCardFonts } from '@/lib/fonts';
 import { CardCountPicker } from '@/components/CardCountPicker';
 import { CARD_ACCENTS, DEFAULT_ACCENT, readStoredAccent, storeAccent } from '@/lib/card-theme';
 import { useHydrated } from '@/lib/use-hydrated';
+import { track } from '@/lib/analytics';
 import { stripEmphasis } from '@/lib/handwriting';
 import {
   PAPER, INK, INK_SOFT, INK_FAINT, S, HEAD_SIZE,
@@ -208,11 +209,13 @@ export function InstagramCard({
   }
 
   async function handleDownloadCurrent() {
+    track('png_save_instagram');
     setSaving(true);
     try { await save(slide, current); } finally { setSaving(false); }
   }
 
   async function handleDownloadAll() {
+    track('png_save_all_instagram');
     setSaving(true);
     try {
       await waitForCardFonts();
@@ -226,6 +229,7 @@ export function InstagramCard({
   }
 
   async function handleCopyCaption() {
+    track('copy_caption_instagram');
     try {
       await navigator.clipboard.writeText(post.caption);
       setCopiedCaption(true);

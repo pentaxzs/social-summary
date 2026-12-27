@@ -8,6 +8,7 @@ import {
   LS_FOLLOW_PHOTO1, readFollowPref, storeFollowPref,
 } from '@/lib/card-theme';
 import { useHydrated } from '@/lib/use-hydrated';
+import { track } from '@/lib/analytics';
 import { stripEmphasis } from '@/lib/handwriting';
 import { optimiseUploadedImage } from '@/lib/image-upload';
 import { CardCountPicker } from '@/components/CardCountPicker';
@@ -182,11 +183,13 @@ export function InstagramPhotoCard({
   }
 
   async function handleDownloadCurrent() {
+    track('png_save_photo1');
     setSaving(true);
     try { await save(slide, current); } finally { setSaving(false); }
   }
 
   async function handleDownloadAll() {
+    track('png_save_all_photo1');
     setSaving(true);
     try {
       await waitForPhotoFonts();
@@ -219,6 +222,7 @@ export function InstagramPhotoCard({
   }
 
   async function handleCopyCaption() {
+    track('copy_caption_photo1');
     try {
       await navigator.clipboard.writeText(post.caption);
       setCopiedCaption(true);

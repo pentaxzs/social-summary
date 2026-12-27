@@ -11,6 +11,7 @@ import {
 } from '@/lib/types';
 import { parseStructured } from '@/lib/structured-summary';
 import { platformLength } from '@/lib/platform-length';
+import { track } from '@/lib/analytics';
 
 interface SummaryCardProps {
   platform: keyof PlatformSummaries;
@@ -66,6 +67,7 @@ export function SummaryCard({
   const parts = useMemo(() => parseStructured(platform, text), [platform, text]);
 
   async function copy(value: string, which: 'post' | 'title') {
+    track(`copy_${platform}`);
     try {
       await navigator.clipboard.writeText(value);
       setCopied(which);
