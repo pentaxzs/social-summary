@@ -28,15 +28,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ko">
       {/* Clarity — 쓰임새 통계. 입력란은 Clarity 가 전부 가리므로 키가 녹화에 남지 않는다 */}
-      {/* id 를 clarity 로 두면 안 된다. HTML 은 id 를 전역 변수로 만들어서
+      {/* 개발 서버에서 올라오는 세션은 통계가 아니라 잡음이다. 주소가 로컬이면 켜지 않는다.
+          환경 변수 대신 주소로 판단해서 설정 없이도 늘 맞는다.
+          id 를 clarity 로 두면 안 된다. HTML 은 id 를 전역 변수로 만들어서
           window.clarity 가 이 script 요소가 되고, 스니펫의 c[a] || ... 가
           그걸 그대로 써버려 큐 함수가 만들어지지 않는다 (이벤트가 전부 버려진다) */}
       <Script id="clarity-init" strategy="afterInteractive">
-        {`(function(c,l,a,r,i,t,y){
-          c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-          t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-          y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-        })(window, document, "clarity", "script", "zziisaby80");`}
+        {`if (!/^(localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[?::1\\]?)$/.test(location.hostname)) {
+          (function(c,l,a,r,i,t,y){
+            c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+            t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+            y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+          })(window, document, "clarity", "script", "zziisaby80");
+        }`}
       </Script>
       <body className={`${ibmPlex.variable} ${euljiro.variable} ${hanna.variable} ${pretendardBold.variable} ${pretendardMedium.variable} font-[family-name:var(--font-sans)] min-h-screen bg-[var(--paper)]`}>{children}</body>
     </html>
