@@ -333,6 +333,23 @@ function drawCursor(ctx: CanvasRenderingContext2D, x: number, y: number, s: numb
   ctx.restore();
 }
 
+export interface FollowCardOptions {
+  /**
+   * 이름 아래 한 줄 더. 파란 링크 색으로 그린다.
+   * 이 줄이 있으면 카드가 그만큼 높아진다 (FOLLOW_CARD_H_LINK).
+   */
+  link?: string;
+  /**
+   * 명함처럼 그린다 — 파란 팔로우 버튼과 커서를 뺀다.
+   *
+   * 이 카드는 올라가고 나면 그냥 그림이라 아무리 눌러도 반응이 없다.
+   * 커서는 "여기를 누르세요"라고 약속해 놓고 지키지 못하고, 버튼에 적힌
+   * "팔로우"는 본문이 시키는 구독과 다른 행동이라 한 장에서 두 가지를
+   * 시키게 된다. 구독을 받는 게 목적인 장에서는 둘 다 뺀다.
+   */
+  plain?: boolean;
+}
+
 /**
  * 인스타 팔로우 카드.
  * 아바타 + 핸들 + 표시 이름 + 파란 팔로우 버튼 + 커서.
@@ -342,9 +359,10 @@ export function drawFollowCard(
   ctx: CanvasRenderingContext2D,
   avatar: HTMLImageElement | null,
   y: number,
+  opts: FollowCardOptions = {},
 ): number {
   const w = S - PAD * 2;
-  const h = 186;
+  const h = followCardHeight(opts);
   const x = PAD;
 
   ctx.save();
@@ -393,12 +411,20 @@ export function drawFollowCard(
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = INK;
   ctx.font = `40px "${PHOTO_HEAD_FONT}"`;
-  ctx.fillText(PROFILE.handle, tx, acy - 6);
+  ctx.fillText(PROFILE.handle, tx, opts.link ? acy - 16 : acy - 6);
   ctx.fillStyle = INK_FAINT;
   ctx.font = `30px "${PHOTO_BODY_FONT}"`;
-  ctx.fillText(PROFILE.name, tx, acy + 38);
+  if (opts.link) {
+    ctx.fillText(PROFILE.name, tx, acy + 26);
+    ctx.fillStyle = IG_BLUE;
+    ctx.fillText(opts.link, tx, acy + 68);
+  } else {
+    ctx.fillText(PROFILE.name, tx, acy + 38);
+  }
 
-  // 팔로우 버튼
+  // 팔로우 버튼 — 명함으로 그릴 때는 통째로 뺀다
+  if (opts.plain) return h;
+
   const bw = 212;
   const bh = 86;
   const bx = x + w - 38 - bw;
@@ -425,6 +451,13 @@ export const RECAP_LABEL = '이번 편 요약';
 // 여섯 줄이면 목차가 빽빽해지고 아래 예고와 붙는다. 다섯이 읽기 편하다
 export const RECAP_MAX = 5;
 export const FOLLOW_CARD_H = 186;
+/** 링크 줄이 한 줄 더 들어간 카드 */
+export const FOLLOW_CARD_H_LINK = 200;
+
+/** 옵션에 맞는 카드 높이. 자리를 잡는 쪽과 그리는 쪽이 같은 값을 써야 한다 */
+export function followCardHeight(opts: FollowCardOptions = {}): number {
+  return opts.link ? FOLLOW_CARD_H_LINK : FOLLOW_CARD_H;
+}
 export const RECAP_ROW_MAX = 78;
 export const RECAP_ROW_MIN = 44;
 export const RECAP_GAP_TOP = 34;

@@ -10,7 +10,12 @@
  */
 import { PHOTO_HEAD_FONT, PHOTO_BODY_FONT } from '@/lib/fonts';
 import { parseHeadline, stripEmphasis, TextRun } from '@/lib/handwriting';
-import { PROFILE, drawFollowCard } from '@/lib/photo-canvas';
+import {
+  PROFILE,
+  drawFollowCard,
+  followCardHeight,
+  type FollowCardOptions,
+} from '@/lib/photo-canvas';
 
 export const W = 1080;
 export const H = 1350;
@@ -225,18 +230,33 @@ export interface Photo2Draw {
  *
  * #1 의 문구를 그대로 쓰지 않는다. 이 카드는 인스타그램 말고 페이스북이나
  * 스레드에도 올라가고, 거기서는 링크도 핸들도 못 쓴다. 그래서 어디서든
- * 통하는 길을 적는다 — 이름으로 찾아 팔로우하거나, 검색해 뉴스레터를 받거나.
+ * 통하는 길을 적는다 — 프로필 링크로 가거나, 이름으로 검색하거나.
  *
- * 한 줄이 너무 길면 모바일에서 한눈에 안 들어와 세 줄로 끊어 둔다.
+ * 시키는 행동은 구독 하나다. 아래 카드에서 팔로우 버튼을 뺀 것도 같은
+ * 이유다 (FOLLOW_CARD). 한 장에서 팔로우와 구독을 같이 시키면 둘 다 놓친다.
+ *
+ * 한 줄이 너무 길면 모바일에서 한눈에 안 들어와 두 줄씩 끊어 둔다.
  */
 export const FOLLOW_SLIDE = {
   badge: `${PROFILE.handle} · 뉴스레터`,
-  headline: '트렌드 말고\n*회의실 이야기*',
-  body: '기획·디자인·개발이 AI 앞에서 어떻게 섞이는지,\n'
-    + '망설이고 타협한 순간까지 그대로 적습니다.\n'
+  headline: '다음 회의실 이야기도\n*놓치지 않으려면*',
+  body: '프로필 링크를 눌러 뉴스레터를 구독하세요.\n'
+    + `구글이나 네이버에 ${PROFILE.handle}를 검색해도 됩니다.\n`
     + '\n'
-    + '인스타그램에서 팔로우하거나,\n'
-    + `구글에 ${PROFILE.handle}를 검색해 받아보세요.`,
+    + 'AI 앞에서 기획·디자인·개발이 어떻게 섞이는지,\n'
+    + '매번 한 편씩 메일함으로 보내드립니다.',
+};
+
+/**
+ * 이 장의 팔로우 카드는 명함으로 그린다.
+ *
+ * 올라가고 나면 그냥 그림이라 눌러도 반응이 없으니 커서와 버튼을 빼고,
+ * 대신 어디로 가야 하는지만 한 줄로 적는다. 주소를 그대로 박는 편이
+ * 더 세지만 아직 주소가 없어서, 갈 곳만 가리킨다.
+ */
+export const FOLLOW_CARD: FollowCardOptions = {
+  plain: true,
+  link: '프로필 링크 → 뉴스레터 구독',
 };
 
 export function drawPhoto2(ctx: CanvasRenderingContext2D, o: Photo2Draw) {
@@ -285,10 +305,11 @@ export function drawPhoto2(ctx: CanvasRenderingContext2D, o: Photo2Draw) {
   const photoH = footerY - 54 - photoTop;
 
   if (o.follow) {
-    // 가운데보다 살짝 위. 186px 짜리 하나라 어디에 둬도 여백은 남는다.
+    // 가운데보다 살짝 위. 카드 하나뿐이라 어디에 둬도 여백은 남는다.
     // drawFollowCard 는 textAlign 을 가운데로 바꿔놓고 되돌리지 않아 감싸둔다
+    const cardH = followCardHeight(FOLLOW_CARD);
     ctx.save();
-    drawFollowCard(ctx, o.image, photoTop + Math.max(0, (photoH - 186) * 0.45));
+    drawFollowCard(ctx, o.image, photoTop + Math.max(0, (photoH - cardH) * 0.45), FOLLOW_CARD);
     ctx.restore();
   } else {
     drawPhoto(ctx, o.image, o.accent, photoTop, Math.max(180, photoH));
