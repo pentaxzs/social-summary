@@ -158,6 +158,11 @@ export interface InstagramPhoto2Post {
   series: string;
   slides: Photo2Slide[];
   caption: string;
+  /**
+   * 다음 편 예고 두 줄. 요약 장 아래에 들어간다.
+   * 원문에 예고가 없으면 빈 문자열이고, 그러면 목차가 그 자리까지 내려온다.
+   */
+  next_story?: string;
 }
 
 export interface InstagramPhotoPost {

@@ -600,8 +600,17 @@ badge, headline, body, image_prompt 가 장마다 모두 달라야 합니다.
       "image_prompt": "a third scene, different again"
     }
   ],
-  "caption": "해시태그 포함 270~330자 캡션"
+  "caption": "해시태그 포함 270~330자 캡션",
+  "next_story": "다음 편 예고를\\n두 줄로"
 }
+
+[next_story — 다음 편 예고]
+- 뉴스레터나 연재 글은 말미에 다음 편 예고를 적어두는 경우가 많다
+- 그런 예고가 본문에 있으면 요약 장에 들어갈 수 있게 2줄로 줄여라
+  · 한 줄 최대 14자, 줄바꿈은 \\n 사용, 반드시 2줄
+  · 가장 끌리는 단어 하나를 *별표*로 감싼다
+  · 예) "다음 편엔 *AI 툴*\\n고르는 기준 5가지"
+- 예고가 없으면 next_story 를 빈 문자열("")로 둔다. 지어내지 마라
 `.trim();
 
 const INSTAGRAM_PROMPT = (title: string, content: string, slideCount: number) => `
@@ -1189,6 +1198,7 @@ function parsePhoto2(
       ...parsed,
       series: parsed.series || '',
       caption: parsed.caption || '',
+      next_story: parsed.next_story || '',
       slides: parsed.slides.slice(0, slideCount).map((s, i) => ({
         ...s,
         slide_number: i + 1,

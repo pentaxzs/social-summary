@@ -347,13 +347,18 @@ function ellipsise(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
 /**
  * 요약 장 — 팔로우 장 바로 앞에 선다.
  *
- * #1 의 목차를 그대로 가져오지 않고 이 카드의 틀에 다시 앉혔다.
- * 세로가 1350 이라 칸이 넉넉해서 줄 높이와 글자를 #1 보다 키운다.
- * 예고(next_story)는 #2 본문에 없는 값이라 목차까지만 그린다.
+ * 들어가는 것은 #1 의 요약 장과 같다 — 이번 편 목차와 다음 편 예고.
+ * 다만 #1 의 그림을 그대로 쓰지 않고 이 카드의 틀에 다시 앉혔다.
+ * 배지와 점 페이지네이션과 바닥 줄이 본문 장들과 같아야 한 묶음으로 읽힌다.
+ * 세로가 1350 이라 칸이 넉넉해서 줄 높이와 글자도 #1 보다 키운다.
  */
 export function drawPhoto2Recap(
   ctx: CanvasRenderingContext2D,
-  o: { recap: string[]; series: string; index: number; total: number; accent: string },
+  o: {
+    recap: string[]; series: string; index: number; total: number; accent: string;
+    /** 다음 편 예고 두 줄. 비어 있으면 목차가 그 자리까지 내려온다 */
+    nextStory?: string;
+  },
 ) {
   ctx.fillStyle = tintOf(o.accent);
   ctx.fillRect(0, 0, W, H);
@@ -367,7 +372,21 @@ export function drawPhoto2Recap(
 
   const footerY = H - PAD - 10;
   const listTop = top + badgeH + 64;
-  const avail = footerY - 64 - listTop;
+
+  // 예고 높이를 먼저 재고 남는 자리를 목차가 채운다
+  const EYE = 30;
+  const HEAD = 58;
+  const hasStory = (o.nextStory ?? '').trim().length > 0;
+  let storyRuns: TextRun[][] = [];
+  let storyTop = footerY - 64;
+  if (hasStory) {
+    storyRuns = parseHeadline(o.nextStory!.replace(/\\n/g, '\n'));
+    ctx.font = `${HEAD}px "${PHOTO_HEAD_FONT}"`;
+    const lines = wrapEm(ctx, storyRuns, TEXT_W).length;
+    storyTop = footerY - 100 - (EYE * 1.35 + 18 + lines * HEAD * 1.3);
+  }
+
+  const avail = (hasStory ? storyTop - 56 : footerY - 64) - listTop;
   const rowH = o.recap.length
     ? Math.max(96, Math.min(172, avail / o.recap.length))
     : 0;
@@ -407,6 +426,25 @@ export function drawPhoto2Recap(
       ctx.stroke();
     }
   });
+
+  // 다음 편 예고
+  if (hasStory) {
+    ctx.font = `${EYE}px "${PHOTO_HEAD_FONT}"`;
+    ctx.fillStyle = o.accent;
+    ctx.fillText('NEXT STORY', PAD, storyTop + EYE);
+
+    let y = storyTop + EYE * 1.35 + 18;
+    ctx.font = `${HEAD}px "${PHOTO_HEAD_FONT}"`;
+    for (const line of wrapEm(ctx, storyRuns, TEXT_W)) {
+      let x = PAD;
+      for (const c of line) {
+        ctx.fillStyle = c.em ? o.accent : INK;
+        ctx.fillText(c.ch, x, y + HEAD);
+        x += ctx.measureText(c.ch).width;
+      }
+      y += HEAD * 1.3;
+    }
+  }
 
   ctx.font = `26px "${PHOTO_BODY_FONT}"`;
   ctx.fillStyle = INK_FAINT;

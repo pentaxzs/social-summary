@@ -94,6 +94,7 @@ async function buildCanvas(
       index,
       total,
       accent: slideAccent,
+      nextStory: post.next_story || '',
     });
     return canvas;
   }
