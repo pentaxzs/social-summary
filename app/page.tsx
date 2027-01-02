@@ -12,6 +12,21 @@ import { regenerateSlideImage, regenerateDeckImage, checkImageModels } from '@/a
 import { KeyField } from '@/components/KeyField';
 import { track, tag } from '@/lib/analytics';
 import { CardCountPicker } from '@/components/CardCountPicker';
+import { ClosingSlidesPicker } from '@/components/ClosingSlidesPicker';
+import {
+  LS_RECAP_PHOTO1, LS_RECAP_PHOTO2, LS_FOLLOW_PHOTO1, LS_FOLLOW_PHOTO2,
+  readFollowPref, storeFollowPref,
+} from '@/lib/card-theme';
+import { useHydrated } from '@/lib/use-hydrated';
+
+/** 사진 카드 두 벌의 마무리 장 네 개 */
+type ClosingKey = 'recap1' | 'follow1' | 'recap2' | 'follow2';
+const CLOSING_KEYS: Record<ClosingKey, string> = {
+  recap1: LS_RECAP_PHOTO1,
+  follow1: LS_FOLLOW_PHOTO1,
+  recap2: LS_RECAP_PHOTO2,
+  follow2: LS_FOLLOW_PHOTO2,
+};
 import {
   Provider,
   Platform,
@@ -101,6 +116,26 @@ export default function Home() {
   const urlRef = useRef<HTMLInputElement>(null);
   const [cardCount, setCardCount] = useState(DEFAULT_CARD_COUNT);
   const [card2Count, setCard2Count] = useState(DEFAULT_CARD2_COUNT);
+  // 마무리 두 장. 둘 다 기본은 넣는 쪽이고, 고른 값은 다음 방문에도 남는다.
+  // 서버는 localStorage 를 모르니 붙기 전에는 기본값으로 그린다
+  const hydrated = useHydrated();
+  const [pickedClosing, setPickedClosing] = useState<Partial<Record<ClosingKey, boolean>>>({});
+
+  function closingOn(field: ClosingKey): boolean {
+    return pickedClosing[field] ?? (hydrated ? readFollowPref(CLOSING_KEYS[field]) : true);
+  }
+
+  function setClosingPref(field: ClosingKey, on: boolean) {
+    setPickedClosing((c) => ({ ...c, [field]: on }));
+    storeFollowPref(CLOSING_KEYS[field], on);
+  }
+
+  const closing = {
+    recap1: closingOn('recap1'),
+    follow1: closingOn('follow1'),
+    recap2: closingOn('recap2'),
+    follow2: closingOn('follow2'),
+  };
   const [photo2Post, setPhoto2Post] = useState<InstagramPhoto2Post | null>(null);
   const [photo2Busy, setPhoto2Busy] = useState(false);
   const [photo2Error, setPhoto2Error] = useState<string | null>(null);
@@ -709,8 +744,21 @@ export default function Home() {
               color={PLATFORM_META.instagram.color}
             />
             <p className="mt-1.5 text-[11px] text-[var(--soft)]">
-              표지와 마무리 장을 포함한 수입니다. 만든 뒤에도 카드에서 다시 고를 수 있습니다
+              인스타그램 카드는 마무리 장까지 포함한 수, 사진 카드 #1 은 본문 장수입니다.
+              만든 뒤에도 카드에서 다시 고를 수 있습니다
             </p>
+          </div>
+        )}
+
+        {selectedPlatforms.has('instagramPhoto') && (
+          <div className="mt-3">
+            <ClosingSlidesPicker
+              recap={closing.recap1}
+              follow={closing.follow1}
+              onRecap={(on) => setClosingPref('recap1', on)}
+              onFollow={(on) => setClosingPref('follow1', on)}
+              hint="· 사진 카드 #1 본문 뒤에 붙습니다"
+            />
           </div>
         )}
 
@@ -726,6 +774,15 @@ export default function Home() {
             <p className="mt-1.5 text-[11px] text-[var(--soft)]">
               장마다 그림을 새로 만듭니다. 장수가 늘면 그만큼 오래 걸리고 비용도 듭니다
             </p>
+            <div className="mt-2.5">
+              <ClosingSlidesPicker
+                recap={closing.recap2}
+                follow={closing.follow2}
+                onRecap={(on) => setClosingPref('recap2', on)}
+                onFollow={(on) => setClosingPref('follow2', on)}
+                hint="· 위 장수 밖에서 뒤에 붙습니다"
+              />
+            </div>
           </div>
         )}
 
@@ -814,6 +871,10 @@ export default function Home() {
                   regenerateError={deckError.instagramPhoto ?? null}
                   hasUnsplashKey={!!unsplashKey}
                   onOpenKeys={openKeyPanel}
+                  showRecap={closing.recap1}
+                  showFollow={closing.follow1}
+                  onToggleRecap={(on) => setClosingPref('recap1', on)}
+                  onToggleFollow={(on) => setClosingPref('follow1', on)}
                 />
               ) : isPending ? (
                 <SummarySkeleton platform="instagramPhoto" />
@@ -838,6 +899,10 @@ export default function Home() {
                   onRegenerate={handlePhoto2Regenerate}
                   regenerating={photo2Busy}
                   regenerateError={photo2Error}
+                  showRecap={closing.recap2}
+                  showFollow={closing.follow2}
+                  onToggleRecap={(on) => setClosingPref('recap2', on)}
+                  onToggleFollow={(on) => setClosingPref('follow2', on)}
                 />
               ) : isPending ? (
                 <SummarySkeleton platform="instagramPhoto2" />

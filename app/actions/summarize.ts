@@ -763,10 +763,13 @@ export async function summarizeUrl(
   cardCount?: number,
   card2Count?: number,
 ): Promise<SummarizeResponse> {
-  const deckSlides = ((CARD_COUNTS as readonly number[]).includes(cardCount ?? 0)
+  const picked = (CARD_COUNTS as readonly number[]).includes(cardCount ?? 0)
     ? cardCount!
-    : DEFAULT_CARD_COUNT) - 1;
-  // #2 는 마무리 장을 따로 붙이지 않아 고른 수가 그대로 장수다
+    : DEFAULT_CARD_COUNT;
+  // 인스타그램 카드는 마무리 장이 늘 한 장 붙으므로 AI 에게는 하나 적게 시킨다.
+  // 사진 카드는 마무리 장을 넣고 빼는 선택이라 고른 수가 그대로 본문 장수다
+  const deckSlides = picked - 1;
+  const photoSlides = picked;
   const deck2Slides = (CARD2_COUNTS as readonly number[]).includes(card2Count ?? 0)
     ? card2Count!
     : DEFAULT_CARD2_COUNT;
@@ -796,7 +799,7 @@ export async function summarizeUrl(
         ? generateText({ model, prompt: INSTAGRAM_PROMPT(title, content, deckSlides) })
         : Promise.resolve(null),
       includeInstagramPhoto
-        ? generateText({ model, prompt: INSTAGRAM_PROMPT(title, content, deckSlides) })
+        ? generateText({ model, prompt: INSTAGRAM_PROMPT(title, content, photoSlides) })
         : Promise.resolve(null),
       includeReddit
         ? generateText({ model, prompt: REDDIT_PROMPT(title, content, url) })
@@ -1103,8 +1106,9 @@ export interface InstagramRegenerateResponse {
 /**
  * 카드 묶음을 장수를 정해 다시 만든다. 원문은 첫 생성 때 받아둔 걸 재사용한다.
  *
- * cardCount 는 화면에 보이는 총 장수다. 마지막 마무리 장은 코드가 붙이므로
- * AI 에게는 하나 적게 시킨다.
+ * 인스타그램 카드에서 cardCount 는 화면에 보이는 총 장수다. 마무리 장이 늘
+ * 한 장 붙으므로 AI 에게는 하나 적게 시킨다. 사진 카드는 마무리 장을 넣고
+ * 빼는 선택이라 고른 수가 그대로 본문 장수다.
  */
 export async function regenerateInstagramPost(
   kind: 'instagram' | 'instagramPhoto',
@@ -1123,7 +1127,9 @@ export async function regenerateInstagramPost(
     const model = createModel(provider, apiKey);
     const result = await generateText({
       model,
-      prompt: INSTAGRAM_PROMPT(source.title, source.content, total - 1),
+      prompt: INSTAGRAM_PROMPT(
+        source.title, source.content, kind === 'instagramPhoto' ? total : total - 1,
+      ),
     });
 
     const parsed = parseJsonBlock<InstagramPost>(result.text);

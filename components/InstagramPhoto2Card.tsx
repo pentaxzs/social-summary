@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   InstagramPhoto2Post, Photo2Slide, PLATFORM_META, CARD2_COUNTS,
   IMAGE_ENGINES, ImageEngine,
@@ -8,13 +8,16 @@ import {
 import { waitForPhotoFonts } from '@/lib/fonts';
 import {
   CARD_ACCENTS, DEFAULT_ACCENT, readStoredAccent, storeAccent,
-  LS_FOLLOW_PHOTO2, readFollowPref, storeFollowPref,
 } from '@/lib/card-theme';
 import { useHydrated } from '@/lib/use-hydrated';
 import { track } from '@/lib/analytics';
 import { optimiseUploadedImage } from '@/lib/image-upload';
-import { W, H, drawPhoto2, tintOf, trimBadge, FOLLOW_SLIDE } from '@/lib/photo2-canvas';
+import {
+  W, H, drawPhoto2, drawPhoto2Recap, recapItems2, tintOf, trimBadge, FOLLOW_SLIDE,
+} from '@/lib/photo2-canvas';
 import { PROFILE } from '@/lib/photo-canvas';
+import { ClosingSlidesPicker } from '@/components/ClosingSlidesPicker';
+import { closingHint } from '@/components/InstagramPhotoCard';
 
 interface Props {
   post: InstagramPhoto2Post;
@@ -27,6 +30,11 @@ interface Props {
   /** 고른 엔진에 쓸 키가 있는지. 없으면 키 설정으로 보낸다 */
   hasKey: boolean;
   onOpenKeys: () => void;
+  /** 마무리 두 장은 페이지가 들고 있다 */
+  showRecap: boolean;
+  showFollow: boolean;
+  onToggleRecap: (on: boolean) => void;
+  onToggleFollow: (on: boolean) => void;
   isRegenerating: boolean;
   /** 아직 그려지는 중인 장 수 */
   pendingImages?: number;
@@ -54,19 +62,43 @@ function accentFor(start: string, index: number): string {
   return CARD_ACCENTS[(base + index) % CARD_ACCENTS.length].value;
 }
 
-/** index 가 슬라이드 수와 같으면 마지막 팔로우 장이다 */
+/** 본문 장 뒤에 붙는 마무리 장. 요약이 먼저고 팔로우가 맨 뒤다 */
+export type Photo2Ending = 'recap' | 'follow';
+
+export function photo2Endings(recap: boolean, follow: boolean): Photo2Ending[] {
+  return [
+    ...(recap ? (['recap'] as const) : []),
+    ...(follow ? (['follow'] as const) : []),
+  ];
+}
+
 async function buildCanvas(
   post: InstagramPhoto2Post,
   index: number,
   accent: string,
   total: number,
+  endings: Photo2Ending[],
 ): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
 
-  const isFollow = index >= post.slides.length;
+  const slideAccent = accentFor(accent, index);
+  const ending = endings[index - post.slides.length];
+
+  if (ending === 'recap') {
+    drawPhoto2Recap(ctx, {
+      recap: recapItems2(post.slides.map((s) => s.headline || '')),
+      series: post.series || '',
+      index,
+      total,
+      accent: slideAccent,
+    });
+    return canvas;
+  }
+
+  const isFollow = ending === 'follow';
   const slide = post.slides[index];
 
   drawPhoto2(ctx, {
@@ -76,7 +108,7 @@ async function buildCanvas(
     series: post.series || '',
     index,
     total,
-    accent: accentFor(accent, index),
+    accent: slideAccent,
     image: await loadImage(isFollow ? PROFILE.avatar : slide.image_url),
     follow: isFollow,
   });
@@ -96,15 +128,16 @@ function triggerDownload(canvas: HTMLCanvasElement, filename: string) {
 }
 
 /** 미리보기는 저장되는 PNG 를 그대로 축소해 보여준다 */
-function Preview({ post, index, accent, total }: {
+function Preview({ post, index, accent, total, endings }: {
   post: InstagramPhoto2Post; index: number; accent: string; total: number;
+  endings: Photo2Ending[];
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let stale = false;
     (async () => {
       await waitForPhotoFonts();
-      const drawn = await buildCanvas(post, index, accent, total);
+      const drawn = await buildCanvas(post, index, accent, total, endings);
       if (stale || !ref.current) return;
       const ctx = ref.current.getContext('2d');
       if (!ctx) return;
@@ -112,7 +145,7 @@ function Preview({ post, index, accent, total }: {
       ctx.drawImage(drawn, 0, 0);
     })();
     return () => { stale = true; };
-  }, [post, index, accent, total]);
+  }, [post, index, accent, total, endings]);
 
   return (
     <canvas ref={ref} width={W} height={H}
@@ -124,6 +157,7 @@ export function InstagramPhoto2Card({
   post, onImageChange, onRegenerateImage, onGenerateAll, engine, onEngineChange,
   hasKey, onOpenKeys, isRegenerating, pendingImages = 0, imageError,
   onRegenerate, regenerating = false, regenerateError = null,
+  showRecap, showFollow, onToggleRecap, onToggleFollow,
 }: Props) {
   const meta = PLATFORM_META.instagramPhoto2;
   const [rawCurrent, setCurrent] = useState(0);
@@ -132,22 +166,25 @@ export function InstagramPhoto2Card({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [pickedCount, setPickedCount] = useState<number | null>(null);
-  const [pickedFollow, setPickedFollow] = useState<boolean | null>(null);
 
   const hydrated = useHydrated();
   const [picked, setPicked] = useState<string | null>(null);
   const accent = picked ?? (hydrated ? readStoredAccent() : DEFAULT_ACCENT);
 
-  const showFollow = pickedFollow ?? (hydrated ? readFollowPref(LS_FOLLOW_PHOTO2) : true);
-  const total = post.slides.length + (showFollow ? 1 : 0);
+  const endings = useMemo(
+    () => photo2Endings(showRecap, showFollow),
+    [showRecap, showFollow],
+  );
+  const total = post.slides.length + endings.length;
   const current = Math.min(rawCurrent, total - 1);
+  // 마무리 장에는 바꿔 끼울 그림이 없다
   const isFollowSlide = current >= post.slides.length;
   const slide: Photo2Slide | undefined = post.slides[current];
   const drawn = post.slides.filter((s) => s.image_url).length;
 
   async function save(i: number) {
     await waitForPhotoFonts();
-    triggerDownload(await buildCanvas(post, i, accent, total), `photo2-slide-${i + 1}.png`);
+    triggerDownload(await buildCanvas(post, i, accent, total, endings), `photo2-slide-${i + 1}.png`);
   }
 
   async function handleDownloadCurrent() {
@@ -162,7 +199,7 @@ export function InstagramPhoto2Card({
     try {
       await waitForPhotoFonts();
       for (let i = 0; i < total; i++) {
-        triggerDownload(await buildCanvas(post, i, accent, total), `photo2-slide-${i + 1}.png`);
+        triggerDownload(await buildCanvas(post, i, accent, total, endings), `photo2-slide-${i + 1}.png`);
         await new Promise((r) => setTimeout(r, 350));
       }
     } finally { setSaving(false); }
@@ -208,7 +245,7 @@ export function InstagramPhoto2Card({
 
       <div className="pl-3.5 border-l-[3px] min-w-0" style={{ borderColor: meta.color }}>
         <div className="max-w-[360px]">
-          <Preview post={post} index={current} accent={accent} total={total} />
+          <Preview post={post} index={current} accent={accent} total={total} endings={endings} />
         </div>
 
         <div className="mt-3">
@@ -234,21 +271,13 @@ export function InstagramPhoto2Card({
             </button>
             <span className="text-[11px] text-[var(--soft)]">글만 다시 씁니다. 그림은 그대로 비워집니다</span>
           </div>
-          <label className="flex flex-wrap items-center gap-2 mt-2.5 text-[11px] text-[var(--soft)] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showFollow}
-              onChange={(e) => {
-                setPickedFollow(e.target.checked);
-                storeFollowPref(LS_FOLLOW_PHOTO2, e.target.checked);
-              }}
-              className="w-3.5 h-3.5 accent-[var(--ink)]"
+          <div className="mt-2.5">
+            <ClosingSlidesPicker
+              recap={showRecap} follow={showFollow}
+              onRecap={onToggleRecap} onFollow={onToggleFollow}
+              hint={closingHint(showRecap, showFollow)}
             />
-            마지막에 팔로우 장 넣기
-            <span className="text-[var(--faint)]">
-              {showFollow ? `· ${PROFILE.handle} 카드가 들어갑니다` : '· 본문 장으로만 끝납니다'}
-            </span>
-          </label>
+          </div>
           {regenerateError && <p className="mt-2 text-xs text-[#8a2a12] break-words">⚠ {regenerateError}</p>}
         </div>
 

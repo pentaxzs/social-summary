@@ -5,16 +5,16 @@ import { InstagramPhotoPost, InstagramPhotoSlide , PLATFORM_META } from '@/lib/t
 import { waitForPhotoFonts } from '@/lib/fonts';
 import {
   CARD_ACCENTS, DEFAULT_ACCENT, readStoredAccent, storeAccent,
-  LS_FOLLOW_PHOTO1, readFollowPref, storeFollowPref,
 } from '@/lib/card-theme';
 import { useHydrated } from '@/lib/use-hydrated';
 import { track } from '@/lib/analytics';
 import { stripEmphasis } from '@/lib/handwriting';
 import { optimiseUploadedImage } from '@/lib/image-upload';
 import { CardCountPicker } from '@/components/CardCountPicker';
+import { ClosingSlidesPicker } from '@/components/ClosingSlidesPicker';
 import {
   S, PAPER, PROFILE, recapItems, photoHeightFor,
-  drawPhotoTop, drawPageBadge, drawPhotoText, drawFollowSlide,
+  drawPhotoTop, drawPageBadge, drawPhotoText, drawRecapSlide, drawFollowSlide,
 } from '@/lib/photo-canvas';
 
 interface InstagramPhotoCardProps {
@@ -29,6 +29,19 @@ interface InstagramPhotoCardProps {
   /** 사진을 찾을 Unsplash 키가 있는지. 없으면 키 설정으로 보낸다 */
   hasUnsplashKey: boolean;
   onOpenKeys: () => void;
+  /** 마무리 두 장은 페이지가 들고 있다. 만들기 전 화면과 같은 값을 써야 한다 */
+  showRecap: boolean;
+  showFollow: boolean;
+  onToggleRecap: (on: boolean) => void;
+  onToggleFollow: (on: boolean) => void;
+}
+
+/** 지금 설정이면 뒤에 뭐가 붙는지 한 줄로 */
+export function closingHint(recap: boolean, follow: boolean): string {
+  if (recap && follow) return '· 요약 장과 팔로우 장이 차례로 붙습니다';
+  if (recap) return '· 요약 장으로 끝납니다';
+  if (follow) return '· 팔로우 장으로 끝납니다';
+  return '· 본문 장으로만 끝납니다';
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -52,9 +65,15 @@ async function tryLoad(src: string): Promise<HTMLImageElement | null> {
   }
 }
 
-/** null 슬라이드가 마지막 팔로우 장이다 */
+/**
+ * 본문 장 하나, 또는 뒤에 붙는 마무리 장 한 종류.
+ * 예전에는 null 이 곧 팔로우 장이었는데, 마무리 장이 둘로 늘면서
+ * 무엇이 빠졌는지 null 로는 더 구분할 수 없게 됐다.
+ */
+export type PhotoEntry = InstagramPhotoSlide | 'recap' | 'follow';
+
 async function buildPhotoCanvas(
-  slide: InstagramPhotoSlide | null,
+  slide: PhotoEntry,
   index: number,
   total: number,
   accent: string,
@@ -68,9 +87,14 @@ async function buildPhotoCanvas(
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, S, S);
 
-  if (!slide) {
-    const avatar = await tryLoad(PROFILE.avatar);
-    drawFollowSlide(ctx, { recap, nextStory, avatar, accent });
+  if (slide === 'recap') {
+    drawRecapSlide(ctx, { recap, nextStory, accent });
+    drawPageBadge(ctx, index, total, false);
+    return canvas;
+  }
+
+  if (slide === 'follow') {
+    drawFollowSlide(ctx, { avatar: await tryLoad(PROFILE.avatar), accent });
     drawPageBadge(ctx, index, total, false);
     return canvas;
   }
@@ -106,7 +130,7 @@ function triggerDownload(canvas: HTMLCanvasElement, filename: string) {
 function PhotoSlidePreview({
   slide, index, total, accent, nextStory, recap,
 }: {
-  slide: InstagramPhotoSlide | null; index: number; total: number;
+  slide: PhotoEntry; index: number; total: number;
   accent: string; nextStory: string; recap: string[];
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -137,6 +161,7 @@ export function InstagramPhotoCard({
   post, onImageChange, onRegenerateImage, isRegenerating, imageError,
   onRegenerate, regenerating = false, regenerateError = null,
   hasUnsplashKey, onOpenKeys,
+  showRecap, showFollow, onToggleRecap, onToggleFollow,
 }: InstagramPhotoCardProps) {
   const meta = PLATFORM_META['instagramPhoto'];
   const [rawCurrent, setCurrent] = useState(0);
@@ -146,14 +171,11 @@ export function InstagramPhotoCard({
   const [uploadError, setUploadError] = useState<string | null>(null);
   // 지금 보이는 장수를 기본으로 두되, 고르면 그쪽을 따른다
   const [pickedCount, setPickedCount] = useState<number | null>(null);
-  const [pickedFollow, setPickedFollow] = useState<boolean | null>(null);
 
   const hydrated = useHydrated();
   const stored = useMemo(() => (hydrated ? readStoredAccent() : DEFAULT_ACCENT), [hydrated]);
   const [picked, setPicked] = useState<string | null>(null);
   const accent = picked ?? stored;
-
-  const showFollow = pickedFollow ?? (hydrated ? readFollowPref(LS_FOLLOW_PHOTO1) : true);
 
   const nextStory = stripEmphasis(post.next_story || '').trim()
     ? (post.next_story || '').trim()
@@ -164,17 +186,20 @@ export function InstagramPhotoCard({
     [post.slides],
   );
 
-  // 마지막 팔로우 장은 넣고 빼는 선택이다. 모든 글이 홍보로 닫을 일은 아니다
-  const slides: (InstagramPhotoSlide | null)[] = showFollow
-    ? [...post.slides, null]
-    : [...post.slides];
+  // 마무리 두 장은 넣고 빼는 선택이다. 모든 글이 요약과 홍보로 닫을 일은 아니다.
+  // 요약이 먼저고 팔로우가 맨 뒤다
+  const slides: PhotoEntry[] = [
+    ...post.slides,
+    ...(showRecap ? (['recap'] as const) : []),
+    ...(showFollow ? (['follow'] as const) : []),
+  ];
   const total = slides.length;
   // 장수를 줄여 다시 만들면 보고 있던 번호가 범위를 넘는다. 늘 안쪽으로 당긴다
   const current = Math.min(rawCurrent, total - 1);
   const slide = slides[current];
-  const canSwapPhoto = slide !== null;
+  const canSwapPhoto = typeof slide !== 'string';
 
-  async function save(target: InstagramPhotoSlide | null, i: number) {
+  async function save(target: PhotoEntry, i: number) {
     await waitForPhotoFonts();
     triggerDownload(
       await buildPhotoCanvas(target, i, total, accent, nextStory, recap),
@@ -252,26 +277,19 @@ export function InstagramPhotoCard({
 
         <div className="mt-3">
           <CardCountPicker
-            value={pickedCount ?? total}
+            value={pickedCount ?? post.slides.length}
             onChange={setPickedCount}
-            onRegenerate={() => onRegenerate(pickedCount ?? total)}
+            onRegenerate={() => onRegenerate(pickedCount ?? post.slides.length)}
             busy={regenerating}
             color={meta.color}
           />
-          <label className="flex flex-wrap items-center gap-2 mt-2.5 text-[11px] text-[var(--soft)] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showFollow}
-              onChange={(e) => { setPickedFollow(e.target.checked); storeFollowPref(LS_FOLLOW_PHOTO1, e.target.checked); }}
-              className="w-3.5 h-3.5 accent-[var(--ink)]"
+          <div className="mt-2.5">
+            <ClosingSlidesPicker
+              recap={showRecap} follow={showFollow}
+              onRecap={onToggleRecap} onFollow={onToggleFollow}
+              hint={closingHint(showRecap, showFollow)}
             />
-            마지막에 팔로우 장 넣기
-            <span className="text-[var(--faint)]">
-              {showFollow
-                ? `· 다음 편 예고와 ${PROFILE.handle} 카드가 들어갑니다`
-                : '· 본문 장으로만 끝납니다'}
-            </span>
-          </label>
+          </div>
           {regenerateError && (
             <p className="mt-2 text-xs text-[#8a2a12] break-words">⚠ {regenerateError}</p>
           )}

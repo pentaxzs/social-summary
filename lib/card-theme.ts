@@ -44,10 +44,12 @@ export function storeAccent(value: string): void {
   }
 }
 
-/* ─── 마지막 팔로우 장을 넣을지 ─── */
+/* ─── 마무리 장들을 넣을지 ─── */
 
 export const LS_FOLLOW_PHOTO1 = 'ss_photo_follow_card';
 export const LS_FOLLOW_PHOTO2 = 'ss_photo2_follow_card';
+export const LS_RECAP_PHOTO1 = 'ss_photo_recap_card';
+export const LS_RECAP_PHOTO2 = 'ss_photo2_recap_card';
 
 /** 저장된 적이 없으면 넣는 쪽이 기본이다 */
 export function readFollowPref(key: string): boolean {

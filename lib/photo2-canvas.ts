@@ -325,6 +325,97 @@ export function drawPhoto2(ctx: CanvasRenderingContext2D, o: Photo2Draw) {
   drawDots(ctx, o.index, o.total, footerY, o.accent);
 }
 
+export const RECAP_BADGE = '이번 편 요약';
+/** 여섯 줄이면 빽빽하다. 다섯이 읽기 편하다 */
+export const RECAP_MAX_2 = 5;
+
+/** 앞 장들의 헤드라인을 한 줄짜리 목차로 */
+export function recapItems2(headlines: string[]): string[] {
+  return headlines
+    .map((h) => stripEmphasis(h).replace(/\\n|\n/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .slice(0, RECAP_MAX_2);
+}
+
+function ellipsise(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let t = text;
+  while (t.length > 1 && ctx.measureText(`${t}…`).width > maxWidth) t = t.slice(0, -1);
+  return `${t}…`;
+}
+
+/**
+ * 요약 장 — 팔로우 장 바로 앞에 선다.
+ *
+ * #1 의 목차를 그대로 가져오지 않고 이 카드의 틀에 다시 앉혔다.
+ * 세로가 1350 이라 칸이 넉넉해서 줄 높이와 글자를 #1 보다 키운다.
+ * 예고(next_story)는 #2 본문에 없는 값이라 목차까지만 그린다.
+ */
+export function drawPhoto2Recap(
+  ctx: CanvasRenderingContext2D,
+  o: { recap: string[]; series: string; index: number; total: number; accent: string },
+) {
+  ctx.fillStyle = tintOf(o.accent);
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+
+  const top = PAD;
+  drawCount(ctx, o.index, o.total, top);
+  const badgeH = drawBadge(ctx, RECAP_BADGE, o.accent, top);
+
+  const footerY = H - PAD - 10;
+  const listTop = top + badgeH + 64;
+  const avail = footerY - 64 - listTop;
+  const rowH = o.recap.length
+    ? Math.max(96, Math.min(172, avail / o.recap.length))
+    : 0;
+  // 줄 높이에 상한이 있어 남는 자리가 생긴다. 아래에 몰리지 않게 나눠 준다
+  const slack = Math.max(0, avail - rowH * o.recap.length);
+  const rowsTop = listTop + slack * 0.34;
+
+  o.recap.forEach((text, i) => {
+    const ry = rowsTop + rowH * i;
+    const cy = ry + rowH / 2;
+    const r = 25;
+
+    ctx.beginPath();
+    ctx.arc(PAD + r, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = o.accent;
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `30px "${PHOTO_HEAD_FONT}"`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(i + 1), PAD + r, cy + 1);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+
+    const tx = PAD + r * 2 + 26;
+    const size = Math.min(44, rowH * 0.42);
+    ctx.font = `${size}px "${PHOTO_HEAD_FONT}"`;
+    ctx.fillStyle = INK;
+    ctx.fillText(ellipsise(ctx, text, W - PAD - tx), tx, cy + size * 0.36);
+
+    if (i < o.recap.length - 1) {
+      ctx.strokeStyle = 'rgba(21,23,26,0.09)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(PAD, ry + rowH);
+      ctx.lineTo(W - PAD, ry + rowH);
+      ctx.stroke();
+    }
+  });
+
+  ctx.font = `26px "${PHOTO_BODY_FONT}"`;
+  ctx.fillStyle = INK_FAINT;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(o.series, PAD, footerY);
+  ctx.textBaseline = 'alphabetic';
+  drawDots(ctx, o.index, o.total, footerY, o.accent);
+}
+
 /** 미리보기가 쓰는 한 줄 요약 (배지에 들어갈 글자가 너무 길면 줄인다) */
 export function trimBadge(text: string): string {
   const t = text.trim();

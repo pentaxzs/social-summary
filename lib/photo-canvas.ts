@@ -507,38 +507,39 @@ function drawEmphasisedLines(
 }
 
 /**
- * 마지막 장 — 목차 / 다음 편 예고 / 팔로우 카드.
- * 아래 두 블록의 높이를 먼저 재고 남는 자리를 목차가 채운다.
- * 그래야 예고가 두 줄이든 세 줄이든 가운데가 비지 않는다.
+ * 요약 장 — 이번 편 목차와 다음 편 예고.
+ *
+ * 예전에는 목차·예고·팔로우 카드가 마지막 한 장에 다 들어 있었다.
+ * 둘을 따로 넣고 뺄 수 있어야 해서 장을 갈랐다. 이 장은 읽은 내용을
+ * 되짚고 다음 편을 걸어 두는 데까지만 한다.
+ *
+ * 예고 블록 높이를 먼저 재고 남는 자리를 목차가 채운다. 그래야 예고가
+ * 두 줄이든 세 줄이든 가운데가 비지 않는다.
  */
-export function drawFollowSlide(
+export function drawRecapSlide(
   ctx: CanvasRenderingContext2D,
-  opts: { recap: string[]; nextStory: string; avatar: HTMLImageElement | null; accent: string },
+  opts: { recap: string[]; nextStory: string; accent: string },
 ) {
-  const { recap, nextStory, avatar, accent } = opts;
+  const { recap, nextStory, accent } = opts;
   const hasStory = nextStory.trim().length > 0;
-  const headText = hasStory ? nextStory : FOLLOW_HEAD;
 
   const EYE = 32;
   const HEAD = 56;
-  const BODY = 30;
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
 
-  const followTop = S - PAD - FOLLOW_CARD_H;
+  const bottom = S - PAD;
 
-  // 아래 블록 높이를 먼저 잰다
-  const headRuns = parseHeadline(headText.replace(/\\n/g, '\n'));
-  ctx.font = `${HEAD}px "${PHOTO_HEAD_FONT}"`;
-  const headLines = wrapChars(ctx, headRuns, TEXT_W).length;
-  ctx.font = `${BODY}px "${PHOTO_BODY_FONT}"`;
-  const bodyLines = wrapToWidth(ctx, FOLLOW_BODY, TEXT_W);
-
-  const nextH = (hasStory ? EYE * 1.35 + 16 : 0)
-    + headLines * HEAD * 1.32
-    + 16 + bodyLines.length * BODY * 1.5;
-  const nextTop = followTop - 48 - nextH;
+  // 예고 높이를 먼저 잰다
+  let headRuns: TextRun[][] = [];
+  let nextTop = bottom;
+  if (hasStory) {
+    headRuns = parseHeadline(nextStory.replace(/\\n/g, '\n'));
+    ctx.font = `${HEAD}px "${PHOTO_HEAD_FONT}"`;
+    const headLines = wrapChars(ctx, headRuns, TEXT_W).length;
+    nextTop = bottom - (EYE * 1.35 + 16 + headLines * HEAD * 1.32);
+  }
 
   // 목차
   const labelY = PAD + 72;
@@ -547,13 +548,35 @@ export function drawFollowSlide(
   ctx.fillText(RECAP_LABEL, PAD, labelY);
 
   const recapTop = labelY + RECAP_GAP_TOP;
-  const avail = nextTop - 24 - recapTop;
+  const avail = (hasStory ? nextTop - 48 : bottom) - recapTop;
   const rowH = recap.length
     ? Math.max(RECAP_ROW_MIN, Math.min(RECAP_ROW_MAX, avail / recap.length))
     : 0;
 
+  // 줄 높이에 상한이 있어 목차가 남는 자리를 다 채우지 못한다.
+  // 위에 붙여 두면 아래에 빈 띠가 생기므로 가운데보다 살짝 위로 내린다
+  const slack = Math.max(0, avail - rowH * recap.length);
+  drawRecapRows(ctx, recap, recapTop + slack * 0.34, rowH, accent);
+
+  // 다음 편 예고
+  if (hasStory) {
+    ctx.font = `${EYE}px "${PHOTO_HEAD_FONT}"`;
+    ctx.fillStyle = accent;
+    ctx.fillText('NEXT STORY', PAD, nextTop + EYE);
+    drawEmphasisedLines(ctx, headRuns, nextTop + EYE * 1.35 + 16, HEAD, HEAD * 1.32, accent);
+  }
+}
+
+/** 번호 동그라미 + 한 줄 제목 + 칸 사이 실선 */
+function drawRecapRows(
+  ctx: CanvasRenderingContext2D,
+  recap: string[],
+  top: number,
+  rowH: number,
+  accent: string,
+) {
   recap.forEach((text, i) => {
-    const ry = recapTop + rowH * i;
+    const ry = top + rowH * i;
     const cy = ry + rowH / 2;
 
     ctx.beginPath();
@@ -583,17 +606,41 @@ export function drawFollowSlide(
       ctx.stroke();
     }
   });
+}
 
-  // 다음 편 예고
-  let y = nextTop;
-  if (hasStory) {
-    ctx.font = `${EYE}px "${PHOTO_HEAD_FONT}"`;
-    ctx.fillStyle = accent;
-    ctx.fillText('NEXT STORY', PAD, y + EYE);
-    y += EYE * 1.35 + 16;
-  }
+/**
+ * 마지막 장 — 팔로우 요청과 카드.
+ *
+ * 목차와 예고가 앞 장으로 빠져서 이 장은 부탁 하나만 한다.
+ * 그만큼 글이 적어 카드 위 빈자리가 넓어지므로, 글 덩어리를
+ * 위쪽 여백과 카드 사이 가운데보다 살짝 위에 앉힌다.
+ */
+export function drawFollowSlide(
+  ctx: CanvasRenderingContext2D,
+  opts: { avatar: HTMLImageElement | null; accent: string },
+) {
+  const { avatar, accent } = opts;
+
+  const HEAD = 64;
+  const BODY = 34;
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+
+  const followTop = S - PAD - FOLLOW_CARD_H;
+
+  const headRuns = parseHeadline(FOLLOW_HEAD.replace(/\\n/g, '\n'));
+  ctx.font = `${HEAD}px "${PHOTO_HEAD_FONT}"`;
+  const headLines = wrapChars(ctx, headRuns, TEXT_W).length;
+  ctx.font = `${BODY}px "${PHOTO_BODY_FONT}"`;
+  const bodyLines = wrapToWidth(ctx, FOLLOW_BODY, TEXT_W);
+
+  const blockH = headLines * HEAD * 1.32 + 20 + bodyLines.length * BODY * 1.5;
+  const top = PAD + 72;
+  let y = top + Math.max(0, (followTop - 56 - top - blockH) * 0.54);
+
   y = drawEmphasisedLines(ctx, headRuns, y, HEAD, HEAD * 1.32, accent);
-  y += 16;
+  y += 20;
   ctx.font = `${BODY}px "${PHOTO_BODY_FONT}"`;
   ctx.fillStyle = INK_SOFT;
   for (const line of bodyLines) {
