@@ -255,7 +255,7 @@ export const DEFAULT_CARD_COUNT = 8;
  * 사진 카드 #2 는 장당 이미지를 생성해야 해서 길게 끌고 갈 이유가 없다.
  * 마무리 장을 따로 붙이지 않고, 고른 수가 그대로 전체 장수다.
  */
-export const CARD2_COUNTS = [3, 4, 5, 6] as const;
+export const CARD2_COUNTS = [4, 5, 6, 7] as const;
 
 /**
  * 사진 카드 #2 의 그림을 어느 쪽으로 만들지.
@@ -268,7 +268,7 @@ export const IMAGE_ENGINES = [
 
 export type ImageEngine = (typeof IMAGE_ENGINES)[number]['key'];
 export const DEFAULT_IMAGE_ENGINE: ImageEngine = 'openai';
-export const DEFAULT_CARD2_COUNT = 4;
+export const DEFAULT_CARD2_COUNT = 5;
 
 export const PLATFORM_LIMITS: Record<keyof PlatformSummaries, number> = {
   // X 는 글자가 아니라 가중치로 센다 (한글·이모지 2, URL 23). lib/platform-length.ts 참고

@@ -251,10 +251,10 @@ export function InstagramPhoto2Card({
 
         <div className="mt-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="np-label">장수</span>
+            <span className="np-label">본문 장수</span>
             <div className="flex border border-[var(--hair)]" role="group" aria-label="카드 장수">
               {CARD2_COUNTS.map((n) => {
-                const on = n === (pickedCount ?? total);
+                const on = n === (pickedCount ?? post.slides.length);
                 return (
                   <button key={n} type="button" aria-pressed={on} disabled={regenerating}
                     onClick={() => setPickedCount(n)}
@@ -267,7 +267,7 @@ export function InstagramPhoto2Card({
               })}
             </div>
             <button type="button" disabled={regenerating} className={act}
-              onClick={() => onRegenerate(pickedCount ?? total)}>
+              onClick={() => onRegenerate(pickedCount ?? post.slides.length)}>
               {regenerating ? '만드는 중…' : '다시 생성'}
             </button>
             <span className="text-[11px] text-[var(--soft)]">글만 다시 씁니다. 그림은 그대로 비워집니다</span>

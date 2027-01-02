@@ -277,6 +277,7 @@ export function InstagramPhotoCard({
 
         <div className="mt-3">
           <CardCountPicker
+            label="본문 장수"
             value={pickedCount ?? post.slides.length}
             onChange={setPickedCount}
             onRegenerate={() => onRegenerate(pickedCount ?? post.slides.length)}
